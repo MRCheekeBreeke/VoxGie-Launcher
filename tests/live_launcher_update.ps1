@@ -1,10 +1,15 @@
 # Manual Windows CI integration check after publishing a new stable release.
 # Downloads official 0.1.3 and 0.1.4, then lets the unmodified 0.1.3 GUI
-# perform the actual GitHub update. Everything runs in an isolated temp root.
+# perform the actual GitHub update. Game data and packages use an isolated temp root; the CI-only profile is removed afterwards.
 $ErrorActionPreference = 'Stop'
 $repo = 'MRCheekeBreeke/VoxGie-Launcher'
 $base = Join-Path $env:RUNNER_TEMP ("voxgie-live-update-" + [guid]::NewGuid().ToString('N'))
-$oldLocal = $env:LOCALAPPDATA
+# Qt uses SHGetKnownFolderPath, not the LOCALAPPDATA environment variable.
+# Run only on a disposable Actions runner, and refuse to touch an existing profile.
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use only on an isolated GitHub Actions runner' }
+$appConfigDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'VoxGie/VoxGieLauncher'
+if (Test-Path $appConfigDir) { throw 'Refusing to alter an existing launcher profile' }
+$createdProfile = $false
 $oldToken = $env:GH_TOKEN
 $oldPath = $env:PATH
 New-Item -ItemType Directory -Path $base | Out-Null
@@ -30,14 +35,15 @@ try {
     $expectedExe = Join-Path $base '0.1.4/package/VoxGieLauncher.exe'
     $oldHash = (Get-FileHash -Algorithm SHA256 $oldExe).Hash
     $gameFile = Join-Path $root 'versions/sentinel/game.dat'
-    $env:LOCALAPPDATA = Join-Path $base 'localdata'
-    $worldFile = Join-Path $env:LOCALAPPDATA 'VoxGie/VoxGieLauncher/worlds/sentinel/world.dat'
+    $dataRoot = Join-Path $base 'selected-data-root'
+    $worldFile = Join-Path $dataRoot 'worlds/sentinel/world.dat'
     foreach ($file in @($gameFile, $worldFile)) {
         New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
         [IO.File]::WriteAllText($file, 'preserve-this-test-data')
     }
-    $config = Join-Path $env:LOCALAPPDATA 'VoxGie/VoxGieLauncher/launcher.json'
-    $dataRoot = Join-Path $env:LOCALAPPDATA 'VoxGie/VoxGieLauncher'
+    New-Item -ItemType Directory -Path $appConfigDir -Force | Out-Null
+    $createdProfile = $true
+    $config = Join-Path $appConfigDir 'launcher.json'
     @{version=1; data_root=$dataRoot; theme='dusk'} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 $config
     $configBefore = (Get-FileHash -Algorithm SHA256 $config).Hash
     # No CI token, Qt SDK or local checkout DLLs are available to the app.
@@ -71,7 +77,7 @@ try {
     Write-Output 'PASS: official 0.1.3 fetched /latest and installed official 0.1.4; new process running; original and test game/world/config data unchanged.'
 } finally {
     Get-Process -Name VoxGieLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($base, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
-    $env:LOCALAPPDATA = $oldLocal
+    if ($createdProfile) { Remove-Item -Path $appConfigDir -Recurse -Force -ErrorAction SilentlyContinue }
     $env:GH_TOKEN = $oldToken
     $env:PATH = $oldPath
 }
