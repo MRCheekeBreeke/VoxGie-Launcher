@@ -40,7 +40,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Real game smoke failed' }
       - name: Build experimental package and verify required files
         shell: pwsh
-        run: ./scripts/package-windows.ps1
+        run: |
+          try { & ./scripts/package-windows.ps1 }
+          catch {
+            $message = $_.Exception.ToString() -replace '[\r\n]+', ' '
+            Write-Output "::error title=Package failure::$message"
+            exit 1
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: VoxGie-Launcher-experimental-windows-x64

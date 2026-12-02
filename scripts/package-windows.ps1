@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+Write-Output '::notice::Packaging started'
 $version = '0.1.0'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $root
@@ -10,6 +11,7 @@ New-Item -ItemType Directory -Force "$stage/licenses" | Out-Null
 Copy-Item 'licenses/miniz.txt' "$stage/licenses/miniz.txt"
 & windeployqt --release --no-translations "$stage/VoxGieLauncher.exe"
 if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed' }
+Write-Output '::notice::Qt deployment completed'
 # Copy the supported MSVC redistributable DLLs explicitly. windeployqt can
 # silently skip them when VCINSTALLDIR is not set in the runner environment.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -21,8 +23,10 @@ if (!$redist) { throw 'MSVC redist directory missing' }
 $crt = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT'
 if (!(Test-Path $crt -PathType Container)) { throw 'MSVC x64 CRT directory missing' }
 Copy-Item "$crt/*.dll" $stage -Force
+Write-Output '::notice::MSVC runtime copied'
 Copy-Item 'licenses/MSVC-runtime.txt' "$stage/licenses/MSVC-runtime.txt"
 
+Write-Output '::notice::Preparing Qt license files'
 # License texts and third-party notices from the exact Qt 6.8.3 qtbase source.
 $source = Join-Path $root 'build/qtbase-source.tar.gz'
 Invoke-WebRequest -Uri 'https://codeload.github.com/qt/qtbase/tar.gz/c07c2d5a527a644d36e7853d55132ae38921682f' -OutFile $source
@@ -44,6 +48,7 @@ Get-ChildItem $thirdparty -File -Recurse | Where-Object {
 foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $stage $file) -PathType Leaf)) { throw "Package is missing $file" }
 }
+Write-Output '::notice::Package contents validated'
 $zip = "VoxGie-Launcher-$version-windows-x64.zip"
 if (Test-Path "build/$zip") { Remove-Item "build/$zip" }
 Compress-Archive -Path "$stage/*" -DestinationPath "build/$zip" -CompressionLevel Optimal
@@ -54,6 +59,7 @@ foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.
 }
 "$((Get-FileHash -Algorithm SHA256 "build/$zip").Hash.ToLowerInvariant())  $zip" | Set-Content -Encoding ascii "build/$zip.sha256"
 
+Write-Output '::notice::ZIP created and checked'
 # Start the extracted package with the Qt SDK removed from PATH, so missing
 # bundled DLLs/plugins fail here rather than being masked by the SDK. This is
 # only a headless startup check, not a visual or gameplay test.
