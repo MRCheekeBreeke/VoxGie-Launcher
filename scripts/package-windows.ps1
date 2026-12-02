@@ -18,7 +18,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'Visual Studio redistributables not found' }
 $redistBase = Join-Path $vs 'VC/Redist/MSVC'
-$redist = Get-ChildItem $redistBase -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+$redist = Get-ChildItem $redistBase -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+(\.\d+)?$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (!$redist) { throw 'MSVC redist directory missing' }
 $crt = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT'
 if (!(Test-Path $crt -PathType Container)) { throw 'MSVC x64 CRT directory missing' }
