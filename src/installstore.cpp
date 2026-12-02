@@ -83,9 +83,9 @@ bool safeMkpath(QString path) {
     }
     return true;
 }
-bool prepareRoot(const QString &root) {
-    if (!safeMkpath(root)) return false;
-    for (const auto &dir : {"versions", "staging", "backup", "locks", "temporary", "trash"}) {
+bool prepareRoot(const QString &root, const QString &versions) {
+    if (!safeMkpath(versions) || !safeMkpath(root)) return false;
+    for (const auto &dir : {"staging", "backup", "locks", "temporary", "trash"}) {
         auto path = QDir(root).filePath(QString::fromLatin1(dir));
         if (!safeMkpath(path)) return false;
     }
@@ -141,15 +141,30 @@ bool verifyDir(const QString &dir, const QString &tag, QString *exe, QString *er
 }
 bool ensureDataDirectory(const QString &path) { return safeMkpath(path); }
 bool safeExistingDataPath(const QString &path) { return noLinks(path); }
-InstallStore::InstallStore(QString root) : root_(QDir::cleanPath(QFileInfo(root).absoluteFilePath())) {}
+InstallStore::InstallStore(QString root) : InstallStore(root, QDir(root).filePath("versions")) {}
+InstallStore::InstallStore(QString root, QString versions)
+    : root_(QDir::cleanPath(QFileInfo(root).absoluteFilePath())),
+      versions_(QDir::cleanPath(QFileInfo(versions).absoluteFilePath())) {}
+InstallStore InstallStore::portable(const QString &launcherDir) {
+    const auto versions = QDir(launcherDir).absoluteFilePath("versions");
+    return InstallStore(QDir(versions).filePath(".launcher"), versions);
+}
+InstallStore InstallStore::forExisting(const QString &launcherDir, const QString &dataRoot, const QString &tag) {
+    const auto portableStore = portable(launcherDir);
+    const InstallStore legacyStore(QDir(dataRoot).filePath("games"));
+    const QFileInfo portablePath(portableStore.versionPath(tag)), legacyPath(legacyStore.versionPath(tag));
+    if (!portablePath.exists() && !portablePath.isSymLink() && (legacyPath.exists() || legacyPath.isSymLink())) return legacyStore;
+    return portableStore;
+}
+QString InstallStore::temporaryPath() const { return QDir(root_).filePath("temporary"); }
 bool InstallStore::initialize(QString *error) const {
-    if (!prepareRoot(root_)) { if (error) *error = QStringLiteral("Небезопасный или недоступный каталог данных"); return false; }
+    if (!prepareRoot(root_, versions_)) { if (error) *error = QStringLiteral("Небезопасный или недоступный каталог данных"); return false; }
     if (error) error->clear();
     return true;
 }
-QString InstallStore::versionPath(const QString &tag) const { return QDir(root_).filePath("versions/" + idFor(tag)); }
+QString InstallStore::versionPath(const QString &tag) const { return QDir(versions_).filePath(idFor(tag)); }
 std::shared_ptr<VerifiedInstall> InstallStore::acquireVerified(const QString &tag, QString *error) const {
-    if (!validTag(tag) || !prepareRoot(root_)) { if (error) *error = QStringLiteral("Небезопасный каталог или тег"); return {}; }
+    if (!validTag(tag) || !prepareRoot(root_, versions_)) { if (error) *error = QStringLiteral("Небезопасный каталог или тег"); return {}; }
     auto lease = std::make_shared<VerifiedInstall>();
     lease->tag = tag;
     lease->lock = std::make_unique<QLockFile>(QDir(root_).filePath("locks/" + idFor(tag) + ".lock"));
@@ -167,7 +182,7 @@ bool InstallStore::verify(const QString &tag, QString *exe, QString *error) cons
 bool InstallStore::install(const Release &release, const QString &archive, QString *error, const std::atomic_bool *cancel, std::function<void(int,int)> progress) const {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     Asset asset; if (!selectWindowsAsset(release, &asset, error)) return false;
-    if (!prepareRoot(root_)) return fail(QStringLiteral("Небезопасный или недоступный каталог данных"));
+    if (!prepareRoot(root_, versions_)) return fail(QStringLiteral("Небезопасный или недоступный каталог данных"));
     const auto id = idFor(release.tag); const auto target = versionPath(release.tag);
     const auto stage = QDir(root_).filePath("staging/" + id);
     const auto backup = QDir(root_).filePath("backup/" + id);
@@ -211,7 +226,7 @@ bool InstallStore::install(const Release &release, const QString &archive, QStri
 
 bool InstallStore::removeVersion(const QString &tag, QString *error) const {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
-    if (!validTag(tag) || !prepareRoot(root_)) return fail(QStringLiteral("Небезопасный каталог или тег"));
+    if (!validTag(tag) || !prepareRoot(root_, versions_)) return fail(QStringLiteral("Небезопасный каталог или тег"));
     const auto id = idFor(tag), target = versionPath(tag), trash = QDir(root_).filePath("trash/" + id);
     QLockFile lock(QDir(root_).filePath("locks/" + id + ".lock")); lock.setStaleLockTime(0);
     if (!lock.tryLock()) return fail(QStringLiteral("Версия используется"));
@@ -226,7 +241,7 @@ bool InstallStore::removeVersion(const QString &tag, QString *error) const {
     return true;
 }
 QVector<Release> InstallStore::localReleases() const {
-    QVector<Release> result; const auto versions = QDir(root_).filePath("versions");
+    QVector<Release> result; const auto versions = versions_;
     if (!QFileInfo::exists(versions) || !noLinks(versions)) return result;
     const auto names = QDir(versions).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name);
     if (names.size() > 5000) return result;

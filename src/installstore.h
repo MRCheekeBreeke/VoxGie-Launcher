@@ -20,6 +20,13 @@ bool safeExistingDataPath(const QString &path);
 class InstallStore {
 public:
     explicit InstallStore(QString root);
+    // Game files live in <launcherDir>/versions; transaction files are kept in
+    // its .launcher subdirectory on the same volume for safe renames.
+    static InstallStore portable(const QString &launcherDir);
+    // Prefer a portable installation; retain access to an existing previous
+    // data-directory installation without silently moving or deleting it.
+    static InstallStore forExisting(const QString &launcherDir, const QString &dataRoot, const QString &tag);
+    QString temporaryPath() const;
     bool initialize(QString *error) const;
     bool install(const Release &release, const QString &archive, QString *error,
                  const std::atomic_bool *cancel = nullptr,
@@ -30,5 +37,7 @@ public:
     QString versionPath(const QString &tag) const;
     QVector<Release> localReleases() const;
 private:
+    InstallStore(QString root, QString versions);
     QString root_;
+    QString versions_;
 };

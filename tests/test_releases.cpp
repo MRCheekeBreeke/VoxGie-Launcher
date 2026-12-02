@@ -69,6 +69,12 @@ protected:
 class Tests : public QObject {
     Q_OBJECT
 private slots:
+    void visibleTags() {
+        QVERIFY(!isVisibleGameRelease("0.0.1"));
+        QVERIFY(isVisibleGameRelease("0.0.10"));
+        QVERIFY(isVisibleGameRelease("0.0.1a"));
+        QVERIFY(isVisibleGameRelease("0.0.2"));
+    }
     void parsing() {
         QJsonArray a{release("0.0.3a", true), release("1.0", false, "2025-01-01T00:00:00Z")};
         QVector<Release> r; QString e;

@@ -1,0 +1,67 @@
+#include "window.h"
+#include "installstore.h"
+#include "cache.h"
+#include <QApplication>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QImage>
+#include <QLabel>
+#include <QStandardPaths>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QtTest>
+
+static QJsonObject release(const QString &tag, bool pre) {
+    return {{"tag_name", tag}, {"name", tag}, {"prerelease", pre},
+            {"published_at", "2024-01-01T00:00:00Z"}, {"assets", QJsonArray{}}};
+}
+static bool local(const InstallStore &store, const QString &tag, bool pre) {
+    const auto dir = store.versionPath(tag);
+    if (!QDir().mkpath(dir)) return false;
+    QFile f(QDir(dir).filePath(".launcher-manifest.json"));
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    QJsonObject manifest{{"version", 1}, {"tag", tag}, {"name", tag}, {"prerelease", pre}, {"published_at", "2024-01-01T00:00:00Z"}};
+    return f.write(QJsonDocument(manifest).toJson()) > 0;
+}
+class WindowTests : public QObject {
+    Q_OBJECT
+private slots:
+    void listAndResponsiveLayout() {
+        QTemporaryDir temp; QVERIFY(temp.isValid());
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName("VoxGieWindowTest");
+        QCoreApplication::setApplicationName(QFileInfo(temp.path()).fileName());
+        const auto data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        QVERIFY(QDir().mkpath(data));
+        auto portable = InstallStore::portable(temp.filePath("launcher"));
+        InstallStore legacy(QDir(data).filePath("games"));
+        QVERIFY(local(portable, "0.0.1", true));
+        QVERIFY(local(legacy, "0.0.1", true));
+        QVERIFY(local(portable, "0.0.3a", true));
+        QVERIFY(local(legacy, "0.0.2", false));
+        ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
+        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.4", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
+        QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
+        Window window(nullptr, false, temp.filePath("launcher"));
+        auto *table = window.findChild<QTableWidget *>("releaseTable"); QVERIFY(table);
+        auto *filter = window.findChild<QComboBox *>(); QVERIFY(filter);
+        auto *selected = window.findChild<QLabel *>("selectedVersion"); QVERIFY(selected);
+        auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
+        QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
+        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.4"));
+        filter->setCurrentIndex(1); QCOMPARE(table->rowCount(), 2); QVERIFY(!tags().contains("0.0.1"));
+        filter->setCurrentIndex(2); QCOMPARE(tags(), QStringList{"0.0.3a"}); QCOMPARE(selected->text(), QString("0.0.3a"));
+        filter->setCurrentIndex(0); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
+        QVERIFY(window.findChild<QWidget *>("sidebar")->isHidden());
+        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(!window.findChild<QWidget *>("sidebar")->isHidden());
+        window.close();
+        QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
+        QDir(data).removeRecursively();
+    }
+};
+QTEST_MAIN(WindowTests)
+#include "test_window.moc"

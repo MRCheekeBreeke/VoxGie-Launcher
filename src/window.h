@@ -13,12 +13,15 @@ class QPushButton;
 class QTableWidget;
 class QProgressBar;
 class QCloseEvent;
+class QResizeEvent;
+class QBoxLayout;
 class Window : public QMainWindow {
     Q_OBJECT
 public:
-    explicit Window(QWidget *parent = nullptr);
+    explicit Window(QWidget *parent = nullptr, bool fetchOnStartup = true, const QString &launcherDir = {});
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 private:
     void populate();
     void updateInstallControls();
@@ -38,6 +41,12 @@ private:
     QComboBox *filter_;
     QTableWidget *table_;
     QLabel *status_;
+    QLabel *selectedVersion_;
+    QLabel *selectedStatus_;
+    QLabel *networkBadge_;
+    QLabel *listCount_;
+    QWidget *sidebar_ = nullptr;
+    QBoxLayout *cards_ = nullptr;
     QLabel *updateStatus_;
     QPushButton *checkUpdate_;
     QPushButton *refresh_;
@@ -51,6 +60,7 @@ private:
     QPushButton *cancelInstall_;
     QProgressBar *installProgress_;
     QString dataRoot_;
+    QString launcherDir_;
     bool configOk_ = true;
     Release installing_;
     std::shared_ptr<std::atomic_bool> installCancel_;

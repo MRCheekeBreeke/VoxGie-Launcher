@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Widgets Test Concurrent)
 
 # miniz is used only for ZIP parsing/decompression; the caller validates every
@@ -32,7 +33,7 @@ set(VOXGIE_LAUNCHER_REPOSITORY "MRCheekeBreeke/VoxGie-Launcher" CACHE STRING "Gi
 if(NOT VOXGIE_LAUNCHER_REPOSITORY STREQUAL "" AND NOT VOXGIE_LAUNCHER_REPOSITORY MATCHES "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
     message(FATAL_ERROR "Invalid VOXGIE_LAUNCHER_REPOSITORY")
 endif()
-add_executable(VoxGieLauncher WIN32 src/main.cpp src/window.cpp)
+add_executable(VoxGieLauncher WIN32 src/main.cpp src/window.cpp src/hero.cpp assets/resources.qrc)
 target_link_libraries(VoxGieLauncher PRIVATE launcher_core Qt6::Widgets Qt6::Concurrent)
 target_compile_definitions(VoxGieLauncher PRIVATE
     VOXGIE_LAUNCHER_REPOSITORY="${VOXGIE_LAUNCHER_REPOSITORY}"
@@ -42,6 +43,13 @@ enable_testing()
 add_executable(launcher_tests tests/test_releases.cpp)
 target_link_libraries(launcher_tests PRIVATE launcher_core Qt6::Test)
 add_test(NAME launcher_tests COMMAND launcher_tests)
+add_executable(window_tests tests/test_window.cpp src/window.cpp src/hero.cpp assets/resources.qrc)
+target_link_libraries(window_tests PRIVATE launcher_core Qt6::Widgets Qt6::Concurrent Qt6::Test)
+target_compile_definitions(window_tests PRIVATE
+    VOXGIE_LAUNCHER_REPOSITORY="${VOXGIE_LAUNCHER_REPOSITORY}"
+    VOXGIE_LAUNCHER_VERSION="${PROJECT_VERSION}")
+add_test(NAME window_tests COMMAND window_tests)
+set_tests_properties(window_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=minimal")
 add_executable(archive_tests tests/test_archive.cpp)
 target_link_libraries(archive_tests PRIVATE launcher_core miniz_static Qt6::Test)
 add_test(NAME archive_tests COMMAND archive_tests)

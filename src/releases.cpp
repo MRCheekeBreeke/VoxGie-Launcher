@@ -69,3 +69,5 @@ bool parseReleases(const QJsonArray &input, QVector<Release> *output, QString *e
     if (error) error->clear();
     return true;
 }
+
+bool isVisibleGameRelease(const QString &tag) { return tag != QStringLiteral("0.0.1"); }

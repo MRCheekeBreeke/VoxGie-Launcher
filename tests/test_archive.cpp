@@ -137,6 +137,22 @@ private slots:
         QVERIFY(one.get()); QVERIFY(two.get());
         QVERIFY(concurrent.verify(r.tag, &actual, &error)); QVERIFY(concurrent.verify(second.tag, &actual, &error));
         QCOMPARE(store.localReleases().size(), 2);
+        // Portable and legacy trees coexist without migrating or deleting either.
+        const auto launcher = temp.filePath("launcher");
+        const auto dataRoot = temp.filePath("legacy-data");
+        InstallStore legacy(QDir(dataRoot).filePath("games"));
+        auto portable = InstallStore::portable(launcher);
+        QVERIFY2(legacy.install(r, path, &error), qPrintable(error));
+        QCOMPARE(InstallStore::forExisting(launcher, dataRoot, r.tag).versionPath(r.tag), legacy.versionPath(r.tag));
+        QVERIFY2(portable.install(r, path, &error), qPrintable(error));
+        QCOMPARE(InstallStore::forExisting(launcher, dataRoot, r.tag).versionPath(r.tag), portable.versionPath(r.tag));
+        QCOMPARE(QFileInfo(portable.versionPath(r.tag)).absolutePath(), QDir(launcher).filePath("versions"));
+        QVERIFY(portable.temporaryPath().startsWith(QDir(launcher).filePath("versions/.launcher/")));
+        QVERIFY(portable.verify(r.tag, &actual, &error)); QVERIFY(legacy.verify(r.tag, &actual, &error));
+        QVERIFY2(portable.removeVersion(r.tag, &error), qPrintable(error));
+        QCOMPARE(InstallStore::forExisting(launcher, dataRoot, r.tag).versionPath(r.tag), legacy.versionPath(r.tag));
+        QVERIFY(legacy.verify(r.tag, &actual, &error));
+
         const auto world = temp.filePath(QString::fromUtf8("данные с пробелами/worlds/world/save"));
         QVERIFY(QDir().mkpath(QFileInfo(world).absolutePath())); QVERIFY(writeBytes(world, "saved world"));
         auto lease = store.acquireVerified(r.tag, &error); QVERIFY(lease); QVERIFY(!store.removeVersion(r.tag, &error));

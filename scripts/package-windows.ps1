@@ -45,7 +45,7 @@ Get-ChildItem $thirdparty -File -Recurse | Where-Object {
     New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
     Copy-Item $_.FullName $destination
 }
-foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
+foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $stage $file) -PathType Leaf)) { throw "Package is missing $file" }
 }
 Write-Output '::notice::Package contents validated'
@@ -54,7 +54,7 @@ if (Test-Path "build/$zip") { Remove-Item "build/$zip" }
 Compress-Archive -Path "$stage/*" -DestinationPath "build/$zip" -CompressionLevel Optimal
 $check = Join-Path $root 'build/package-check'
 Expand-Archive -Path "build/$zip" -DestinationPath $check -Force
-foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
+foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $check $file) -PathType Leaf)) { throw "ZIP is missing $file" }
 }
 "$((Get-FileHash -Algorithm SHA256 "build/$zip").Hash.ToLowerInvariant())  $zip" | Set-Content -Encoding ascii "build/$zip.sha256"

@@ -21,3 +21,6 @@ struct Release {
 // Untrusted API/cache input is accepted only as a whole; incomplete results
 // must never be saved as a successful fetch.
 bool parseReleases(const QJsonArray &input, QVector<Release> *output, QString *error);
+
+// Retired releases remain in the cache but are not offered in the UI.
+bool isVisibleGameRelease(const QString &tag);

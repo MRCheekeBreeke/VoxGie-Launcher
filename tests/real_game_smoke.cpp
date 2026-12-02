@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
     r.published = QDateTime::currentDateTimeUtc();
     Asset a; a.name = "VoxGie-0.0.3a-windows-x64.zip"; a.size = size; a.digest = args[2];
     a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/0.0.3a/VoxGie-0.0.3a-windows-x64.zip");
-    r.assets = {a}; InstallStore store(temp.filePath("data/games")); QString error;
+    r.assets = {a}; auto store = InstallStore::portable(temp.filePath("launcher")); QString error;
     if (a.digest.isEmpty() || !store.install(r, QFileInfo(args[1]).absoluteFilePath(), &error)) { err << "Installation failed: " << error << '\n'; return 2; }
     auto lease = store.acquireVerified(r.tag, &error);
     if (!lease) { err << "Verification failed: " << error << '\n'; return 3; }

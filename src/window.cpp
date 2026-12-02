@@ -3,10 +3,16 @@
 #include "assetselection.h"
 #include "installstore.h"
 #include "worldbackup.h"
+#include "hero.h"
+#include "theme.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <QFutureWatcher>
 #include <QPointer>
+#include <QCoreApplication>
 #include <QCloseEvent>
+#include <QResizeEvent>
+#include <QScrollArea>
+#include <QSignalBlocker>
 #include <QCryptographicHash>
 #include <algorithm>
 #include <QFileInfo>
@@ -26,40 +32,118 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 
-Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), launcherClient_(nullptr, this), downloader_(nullptr, this), game_(this),
+Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir) : QMainWindow(parent), client_(nullptr, this), launcherClient_(nullptr, this), downloader_(nullptr, this), game_(this),
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
     config_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("launcher.json")) {
     const auto defaultRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QString configError; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError);
     if (!configOk_) dataRoot_ = defaultRoot;
-    setWindowTitle(QStringLiteral("VoxGie Launcher — предварительная версия"));
-    resize(800, 560);
-    auto *central = new QWidget(this); auto *layout = new QVBoxLayout(central);
-    auto *notice = new QLabel(QStringLiteral("Предварительная версия: установка и запуск экспериментальны и ещё не проверены на Windows. Мир каждой версии хранится отдельно."));
-    notice->setWordWrap(true); layout->addWidget(notice);
-    auto *bar = new QHBoxLayout;
-    bar->addWidget(new QLabel(QStringLiteral("Канал:")));
-    filter_ = new QComboBox;
-    filter_->addItems({QStringLiteral("Все"), QStringLiteral("Стабильные"), QStringLiteral("Предварительные")});
-    bar->addWidget(filter_); bar->addStretch();
-    refresh_ = new QPushButton(QStringLiteral("Обновить список")); cancel_ = new QPushButton(QStringLiteral("Отменить"));
-    cancel_->setEnabled(false); bar->addWidget(refresh_); bar->addWidget(cancel_); layout->addLayout(bar);
-    table_ = new QTableWidget(0, 5); table_->setHorizontalHeaderLabels({QStringLiteral("Имя"), QStringLiteral("Тег"), QStringLiteral("Дата (UTC)"), QStringLiteral("Канал"), QStringLiteral("Установка")});
+    launcherDir_ = launcherDir.isEmpty() ? QCoreApplication::applicationDirPath() : launcherDir;
+    setWindowTitle(QStringLiteral("VoxGie Launcher"));
+    resize(1280, 850);
+    setMinimumSize(600, 520);
+    setStyleSheet(launcherTheme());
+
+    auto label = [](const QString &text, const char *name) {
+        auto *l = new QLabel(text); l->setObjectName(name); l->setWordWrap(true); return l;
+    };
+    auto *central = new QWidget(this); central->setObjectName("central");
+    auto *shell = new QHBoxLayout(central); shell->setContentsMargins(0, 0, 0, 0); shell->setSpacing(0);
+
+    sidebar_ = new QWidget; sidebar_->setObjectName("sidebar"); sidebar_->setFixedWidth(214);
+    auto *side = new QVBoxLayout(sidebar_); side->setContentsMargins(24, 30, 24, 24); side->setSpacing(0);
+    auto *brandRow = new QHBoxLayout; brandRow->setSpacing(11); brandRow->addWidget(new VoxelMark);
+    auto *brandText = new QVBoxLayout; brandText->setSpacing(0);
+    brandText->addWidget(label(QStringLiteral("VoxGie"), "brand"));
+    brandText->addWidget(label(QStringLiteral("ЛАУНЧЕР"), "brandSub"));
+    brandRow->addLayout(brandText); brandRow->addStretch(); side->addLayout(brandRow);
+    side->addSpacing(54); side->addWidget(label(QStringLiteral("ПРОСТРАНСТВО"), "dim")); side->addSpacing(14);
+    auto *active = new QWidget; active->setObjectName("navActive"); auto *activeLayout = new QHBoxLayout(active);
+    activeLayout->setContentsMargins(15, 12, 15, 12);
+    activeLayout->addWidget(label(QStringLiteral("◈"), "navText")); activeLayout->addSpacing(8);
+    activeLayout->addWidget(label(QStringLiteral("Моя игра"), "navText")); activeLayout->addStretch(); side->addWidget(active);
+    side->addSpacing(29); side->addWidget(label(QStringLiteral("ТВОЙ МИР"), "dim")); side->addSpacing(12);
+    side->addWidget(label(QStringLiteral("Каждая версия — своё отдельное приключение."), "muted"));
+    side->addStretch();
+    side->addWidget(label(QStringLiteral("ВОКСЕЛЬНАЯ ВСЕЛЕННАЯ"), "eyebrow")); side->addSpacing(8);
+    side->addWidget(label(QStringLiteral("Создавай. Исследуй. Возвращайся."), "muted")); side->addSpacing(20);
+    side->addWidget(label(QStringLiteral("LAUNCHER  /  %1").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "dim"));
+    shell->addWidget(sidebar_);
+
+    auto *scroll = new QScrollArea; scroll->setWidgetResizable(true); scroll->setFrameShape(QFrame::NoFrame);
+    auto *content = new QWidget; content->setObjectName("mainContent");
+    auto *layout = new QVBoxLayout(content); layout->setContentsMargins(38, 30, 38, 30); layout->setSpacing(20);
+    auto *top = new QHBoxLayout; auto *heading = new QVBoxLayout; heading->setSpacing(3);
+    heading->addWidget(label(QStringLiteral("ГЛАВНАЯ  /  ОБЗОР"), "eyebrow"));
+    heading->addWidget(label(QStringLiteral("С возвращением."), "title"));
+    heading->addWidget(label(QStringLiteral("Всё готово для нового приключения."), "muted"));
+    top->addLayout(heading); top->addStretch();
+    networkBadge_ = label(QStringLiteral("КАТАЛОГ РЕЛИЗОВ"), "badge"); networkBadge_->setWordWrap(false); top->addWidget(networkBadge_, 0, Qt::AlignTop);
+    layout->addLayout(top);
+
+    auto *hero = new HeroBanner; auto *heroLayout = new QVBoxLayout(hero); heroLayout->setContentsMargins(32, 28, 32, 27); heroLayout->setSpacing(6);
+    heroLayout->addWidget(label(QStringLiteral("VOXGIE  /  ТВОЯ ПЕСОЧНИЦА"), "heroEyebrow")); heroLayout->addSpacing(5);
+    heroLayout->addWidget(label(QStringLiteral("Миры начинаются\nздесь."), "heroTitle"));
+    heroLayout->addWidget(label(QStringLiteral("Выбирай версию и отправляйся исследовать."), "heroDescription")); heroLayout->addStretch();
+    auto *chips = new QHBoxLayout; chips->setSpacing(8);
+    chips->addWidget(label(QStringLiteral("СВОЯ ВЕРСИЯ"), "heroChip")); chips->addWidget(label(QStringLiteral("СВОЙ МИР"), "heroChip")); chips->addStretch(); heroLayout->addLayout(chips);
+    layout->addWidget(hero);
+
+    cards_ = new QBoxLayout(QBoxLayout::LeftToRight); cards_->setSpacing(16);
+    auto *versionsCard = new QWidget; versionsCard->setObjectName("card");
+    auto *versionsLayout = new QVBoxLayout(versionsCard); versionsLayout->setContentsMargins(20, 20, 20, 18); versionsLayout->setSpacing(12);
+    auto *versionsHead = new QHBoxLayout; auto *versionHeadText = new QVBoxLayout; versionHeadText->setSpacing(2);
+    versionHeadText->addWidget(label(QStringLiteral("БИБЛИОТЕКА"), "eyebrow"));
+    versionHeadText->addWidget(label(QStringLiteral("Версии игры"), "sectionTitle"));
+    listCount_ = label(QStringLiteral("Пока ничего не выбрано"), "dim"); versionHeadText->addWidget(listCount_);
+    versionsHead->addLayout(versionHeadText); versionsHead->addStretch();
+    filter_ = new QComboBox; filter_->addItems({QStringLiteral("Все каналы"), QStringLiteral("Стабильные"), QStringLiteral("Предварительные")});
+    filter_->setAccessibleName(QStringLiteral("Фильтр канала релизов")); versionsHead->addWidget(filter_); versionsLayout->addLayout(versionsHead);
+    table_ = new QTableWidget(0, 5); table_->setObjectName("releaseTable");
+    table_->setHorizontalHeaderLabels({QStringLiteral("РЕЛИЗ"), QStringLiteral("ТЕГ"), QStringLiteral("ДАТА UTC"), QStringLiteral("КАНАЛ"), QStringLiteral("СТАТУС")});
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers); table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); table_->verticalHeader()->hide();
-    layout->addWidget(table_);
-    auto *installBar = new QHBoxLayout;
-    install_ = new QPushButton(QStringLiteral("Установить выбранную"));
-    play_ = new QPushButton(QStringLiteral("Играть"));
-    remove_ = new QPushButton(QStringLiteral("Удалить версию"));
-    chooseData_ = new QPushButton(QStringLiteral("Каталог данных…"));
-    cancelInstall_ = new QPushButton(QStringLiteral("Отменить операцию"));
-    installProgress_ = new QProgressBar; installProgress_->setRange(0, 100); installProgress_->setValue(0);
-    installBar->addWidget(install_); installBar->addWidget(play_); installBar->addWidget(remove_); installBar->addStretch(); layout->addLayout(installBar);
-    auto *dataBar = new QHBoxLayout;
-    backup_ = new QPushButton(QStringLiteral("Резервная копия мира"));
-    openData_ = new QPushButton(QStringLiteral("Открыть каталог"));
-    dataBar->addWidget(backup_); dataBar->addWidget(chooseData_); dataBar->addWidget(openData_); dataBar->addWidget(cancelInstall_); dataBar->addWidget(installProgress_, 1); layout->addLayout(dataBar);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection); table_->setAlternatingRowColors(true); table_->setShowGrid(false);
+    table_->setMinimumHeight(210); table_->verticalHeader()->setDefaultSectionSize(48); table_->verticalHeader()->hide();
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    versionsLayout->addWidget(table_, 1);
+    auto *versionFooter = new QHBoxLayout;
+    auto *dateHint = label(QStringLiteral("Новые по дате · теги не сравниваются как SemVer"), "dim"); versionFooter->addWidget(dateHint, 1);
+    refresh_ = new QPushButton(QStringLiteral("Обновить")); refresh_->setObjectName("quiet");
+    cancel_ = new QPushButton(QStringLiteral("Отменить")); cancel_->setObjectName("quiet"); cancel_->setEnabled(false);
+    versionFooter->addWidget(refresh_); versionFooter->addWidget(cancel_); versionsLayout->addLayout(versionFooter);
+    cards_->addWidget(versionsCard, 3);
+
+    auto *profile = new QWidget; profile->setObjectName("card");
+    auto *profileLayout = new QVBoxLayout(profile); profileLayout->setContentsMargins(22, 20, 22, 20); profileLayout->setSpacing(10);
+    profileLayout->addWidget(label(QStringLiteral("ВЫБРАННАЯ ВЕРСИЯ"), "eyebrow"));
+    selectedVersion_ = label(QStringLiteral("—"), "selectedVersion"); selectedVersion_->setTextFormat(Qt::PlainText); profileLayout->addWidget(selectedVersion_);
+    selectedStatus_ = label(QStringLiteral("Выберите версию из списка"), "muted"); selectedStatus_->setTextFormat(Qt::PlainText); profileLayout->addWidget(selectedStatus_);
+    profileLayout->addSpacing(2);
+    play_ = new QPushButton(QStringLiteral("Играть  →")); play_->setObjectName("primary"); profileLayout->addWidget(play_);
+    install_ = new QPushButton(QStringLiteral("Установить")); profileLayout->addWidget(install_);
+    auto *divider = new QFrame; divider->setFrameShape(QFrame::HLine); divider->setStyleSheet("color: #29403c;"); profileLayout->addWidget(divider);
+    profileLayout->addWidget(label(QStringLiteral("МИРЫ И ДАННЫЕ"), "eyebrow"));
+    backup_ = new QPushButton(QStringLiteral("Резервная копия мира")); backup_->setObjectName("quiet"); profileLayout->addWidget(backup_);
+    auto *profileActions = new QHBoxLayout; profileActions->setSpacing(8);
+    chooseData_ = new QPushButton(QStringLiteral("Каталог данных")); chooseData_->setObjectName("quiet");
+    openData_ = new QPushButton(QStringLiteral("Открыть")); openData_->setObjectName("quiet");
+    profileActions->addWidget(chooseData_); profileActions->addWidget(openData_); profileLayout->addLayout(profileActions);
+    remove_ = new QPushButton(QStringLiteral("Удалить версию")); remove_->setObjectName("quiet"); profileLayout->addWidget(remove_);
+    profileLayout->addStretch(); cards_->addWidget(profile, 2); layout->addLayout(cards_);
+
+    auto *activity = new QWidget; activity->setObjectName("statusCard"); auto *activityLayout = new QVBoxLayout(activity);
+    activityLayout->setContentsMargins(18, 15, 18, 15); activityLayout->setSpacing(9);
+    auto *activityHeader = new QHBoxLayout; activityHeader->addWidget(label(QStringLiteral("СОСТОЯНИЕ"), "eyebrow")); activityHeader->addStretch();
+    cancelInstall_ = new QPushButton(QStringLiteral("Отменить операцию")); cancelInstall_->setObjectName("quiet"); activityHeader->addWidget(cancelInstall_); activityLayout->addLayout(activityHeader);
+    status_ = label(QStringLiteral("Подготовка…"), "muted"); status_->setTextFormat(Qt::PlainText); status_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard); activityLayout->addWidget(status_);
+    installProgress_ = new QProgressBar; installProgress_->setRange(0, 100); installProgress_->setValue(0); installProgress_->setTextVisible(false); activityLayout->addWidget(installProgress_);
+    layout->addWidget(activity);
+    auto *updates = new QHBoxLayout; updateStatus_ = label(QStringLiteral("Лаунчер %1 · обновление вручную").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "dim");
+    updateStatus_->setTextFormat(Qt::PlainText); updates->addWidget(updateStatus_, 1);
+    checkUpdate_ = new QPushButton(QStringLiteral("Проверить лаунчер")); checkUpdate_->setObjectName("quiet"); updates->addWidget(checkUpdate_); layout->addLayout(updates);
+    scroll->setWidget(content); shell->addWidget(scroll, 1); setCentralWidget(central);
+
     connect(install_, &QPushButton::clicked, this, &Window::installSelected);
     connect(play_, &QPushButton::clicked, this, &Window::playSelected);
     connect(chooseData_, &QPushButton::clicked, this, &Window::chooseDataRoot);
@@ -71,15 +155,6 @@ Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), l
     });
     connect(cancelInstall_, &QPushButton::clicked, this, [this] { if (downloader_.busy()) downloader_.cancel(); if (installCancel_) installCancel_->store(true); });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &Window::updateInstallControls);
-    auto *order = new QLabel(QStringLiteral("Порядок: дата публикации (новые сначала), при равной дате — тег. Теги не считаются SemVer."));
-    order->setWordWrap(true); layout->addWidget(order);
-    status_ = new QLabel; status_->setTextFormat(Qt::PlainText); status_->setWordWrap(true); status_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard); layout->addWidget(status_);
-    auto *updates = new QHBoxLayout;
-    checkUpdate_ = new QPushButton(QStringLiteral("Проверить лаунчер"));
-    updateStatus_ = new QLabel(QStringLiteral("Лаунчер %1. Только ручное обновление; стабильные версии X.Y.Z.").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)));
-    updateStatus_->setTextFormat(Qt::PlainText); updateStatus_->setWordWrap(true);
-    updates->addWidget(checkUpdate_); updates->addWidget(updateStatus_, 1); layout->addLayout(updates);
-    setCentralWidget(central);
     launcherClient_.setRepository(QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY));
     checkUpdate_->setEnabled(!QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY).isEmpty());
     connect(checkUpdate_, &QPushButton::clicked, this, [this] {
@@ -106,12 +181,14 @@ Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), l
     connect(filter_, &QComboBox::currentIndexChanged, this, [this] { populate(); });
     connect(refresh_, &QPushButton::clicked, this, [this] { refresh_->setEnabled(false); cancel_->setEnabled(true); client_.refresh(); });
     connect(cancel_, &QPushButton::clicked, &client_, &GithubClient::cancel);
-    connect(&client_, &GithubClient::progress, this, [this](int page) { status_->setText(QStringLiteral("Получение страницы %1…").arg(page)); });
-    connect(&client_, &GithubClient::failed, this, [this](const QString &error) { refresh_->setEnabled(true); cancel_->setEnabled(false); useCache(error); });
+    connect(&client_, &GithubClient::progress, this, [this](int page) { networkBadge_->setText(QStringLiteral("ОБНОВЛЯЕМ СПИСОК")); status_->setText(QStringLiteral("Получение страницы %1…").arg(page)); });
+    connect(&client_, &GithubClient::failed, this, [this](const QString &error) { networkBadge_->setText(QStringLiteral("СПИСОК НЕ ОБНОВЛЁН")); refresh_->setEnabled(true); cancel_->setEnabled(false); useCache(error); });
     connect(&client_, &GithubClient::completed, this, [this](QJsonArray raw, QVector<Release> releases) {
+        networkBadge_->setText(QStringLiteral("СПИСОК ОБНОВЛЁН"));
         refresh_->setEnabled(true); cancel_->setEnabled(false); releases_ = std::move(releases); populate();
         QString error; const auto now = QDateTime::currentDateTimeUtc();
-        QString text = releases_.isEmpty() ? QStringLiteral("Список релизов пуст.") : QStringLiteral("Получено релизов: %1.").arg(releases_.size());
+        int visible = 0; for (const auto &r : releases_) if (isVisibleGameRelease(r.tag)) ++visible;
+        QString text = visible == 0 ? QStringLiteral("Список релизов пуст.") : QStringLiteral("Получено релизов: %1.").arg(visible);
         if (!cache_.save(raw, now, &error)) text += QStringLiteral(" Кэш не сохранён: ") + error;
         status_->setText(text);
     });
@@ -126,7 +203,7 @@ Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), l
         const auto path = downloader_.takeFile();
         if (path.isEmpty()) { status_->setText(QStringLiteral("Не удалось получить временный файл")); updateInstallControls(); return; }
         extracting_ = true; installCancel_ = std::make_shared<std::atomic_bool>(false);
-        auto token = installCancel_; auto release = installing_; const auto root = QDir(dataRoot_).filePath("games");
+        auto token = installCancel_; auto release = installing_; const auto launcherDir = launcherDir_;
         auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this); QPointer<Window> self(this);
         status_->setText(checked ? QStringLiteral("SHA-256 GitHub совпал. Распаковка…") : QStringLiteral("Контрольной суммы GitHub нет. Распаковка…"));
         updateInstallControls();
@@ -134,8 +211,8 @@ Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), l
             const auto result = watcher->result(); watcher->deleteLater(); extracting_ = false; installCancel_.reset();
             status_->setText(result.second); installProgress_->setValue(result.first ? 100 : 0); populate(); updateInstallControls();
         });
-        watcher->setFuture(QtConcurrent::run([root, release, path, token, self] {
-            InstallStore store(root); QString error;
+        watcher->setFuture(QtConcurrent::run([launcherDir, release, path, token, self] {
+            auto store = InstallStore::portable(launcherDir); QString error;
             const bool ok = store.install(release, path, &error, token.get(), [self](int done, int total) {
                 if (!self) return;
                 QMetaObject::invokeMethod(self, [self, done, total] {
@@ -158,26 +235,42 @@ Window::Window(QWidget *parent) : QMainWindow(parent), client_(nullptr, this), l
     updateInstallControls();
     useCache(QStringLiteral("Ещё не обновлено"));
     if (!configOk_) QMessageBox::critical(this, QStringLiteral("Ошибка конфигурации"), configError);
-    refresh_->click();
+    if (fetchOnStartup) refresh_->click();
 }
 void Window::populate() {
-    table_->setRowCount(0);
+    QString previous;
+    if (auto *item = table_->item(table_->currentRow(), 1)) previous = item->text();
+    QSignalBlocker block(table_); table_->setRowCount(0);
     auto listed = releases_;
-    const auto local = InstallStore(QDir(dataRoot_).filePath("games")).localReleases();
-    for (const auto &r : local) {
-        bool exists = false; for (const auto &online : listed) if (online.tag == r.tag) { exists = true; break; }
-        if (!exists) listed.push_back(r);
+    const auto portable = InstallStore::portable(launcherDir_);
+    const InstallStore legacy(QDir(dataRoot_).filePath("games"));
+    for (const auto &local : {portable.localReleases(), legacy.localReleases()}) {
+        for (const auto &r : local) {
+            bool exists = false; for (const auto &online : listed) if (online.tag == r.tag) { exists = true; break; }
+            if (!exists) listed.push_back(r);
+        }
     }
     std::sort(listed.begin(), listed.end(), [](const Release &a, const Release &b) {
         return a.published != b.published ? a.published > b.published : a.tag < b.tag;
     });
+    int selectedRow = -1;
     for (const auto &r : listed) {
+        if (!isVisibleGameRelease(r.tag)) continue;
         if ((filter_->currentIndex() == 1 && r.prerelease) || (filter_->currentIndex() == 2 && !r.prerelease)) continue;
         const int row = table_->rowCount(); table_->insertRow(row);
-        const bool present = QFileInfo::exists(QDir(InstallStore(QDir(dataRoot_).filePath("games")).versionPath(r.tag)).filePath(".launcher-manifest.json"));
-        const QStringList values{r.name, r.tag, r.published.toString("yyyy-MM-dd HH:mm"), r.prerelease ? QStringLiteral("Предварительный") : QStringLiteral("Стабильный"), present ? QStringLiteral("Есть файлы (не проверены)") : QStringLiteral("Нет")};
-        for (int i = 0; i < values.size(); ++i) table_->setItem(row, i, new QTableWidgetItem(values[i]));
+        const QFileInfo newPath(portable.versionPath(r.tag)), oldPath(legacy.versionPath(r.tag));
+        const bool current = newPath.exists() || newPath.isSymLink();
+        const bool old = oldPath.exists() || oldPath.isSymLink();
+        const QString installed = current ? QStringLiteral("Установлена") : old ? QStringLiteral("Старая папка") : QStringLiteral("Не установлена");
+        const QStringList values{r.name, r.tag, r.published.toString("yyyy-MM-dd"), r.prerelease ? QStringLiteral("Предрелиз") : QStringLiteral("Стабильная"), installed};
+        for (int i = 0; i < values.size(); ++i) {
+            auto *item = new QTableWidgetItem(values[i]); item->setToolTip(values[i]); table_->setItem(row, i, item);
+        }
+        if (r.tag == previous) selectedRow = row;
     }
+    if (selectedRow < 0 && table_->rowCount()) selectedRow = 0;
+    if (selectedRow >= 0) table_->selectRow(selectedRow);
+    listCount_->setText(table_->rowCount() ? QStringLiteral("Версий в списке: %1").arg(table_->rowCount()) : QStringLiteral("В этом канале пока нет версий"));
     updateInstallControls();
 }
 void Window::useCache(const QString &reason) {
@@ -200,11 +293,23 @@ void Window::updateInstallControls() {
 #else
     const bool platform = false;
 #endif
-    install_->setEnabled(platform && configOk_ && !busy && table_->currentRow() >= 0);
-    play_->setEnabled(platform && configOk_ && !busy && table_->currentRow() >= 0);
+    auto *tagItem = table_->item(table_->currentRow(), 1);
+    const QString tag = tagItem ? tagItem->text() : QString();
+    const auto chosen = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
+    const QFileInfo path(chosen.versionPath(tag));
+    const bool installed = !tag.isEmpty() && (path.exists() || path.isSymLink());
+    bool online = false; for (const auto &r : releases_) if (r.tag == tag) { online = true; break; }
+    const bool legacy = installed && chosen.versionPath(tag) != InstallStore::portable(launcherDir_).versionPath(tag);
+    selectedVersion_->setText(tag.isEmpty() ? QStringLiteral("—") : tag);
+    selectedStatus_->setText(tag.isEmpty() ? QStringLiteral("Выберите версию из списка") :
+        legacy ? QStringLiteral("Старая папка · доступна для запуска. Новая установка будет рядом с лаунчером.") :
+        installed ? QStringLiteral("Установлена · файлы проверяются перед запуском") : QStringLiteral("Не установлена · для загрузки нужен интернет"));
+    install_->setText(installed ? QStringLiteral("Переустановить в versions") : QStringLiteral("Установить версию"));
+    install_->setEnabled(platform && configOk_ && !busy && !tag.isEmpty() && online);
+    play_->setEnabled(platform && configOk_ && !busy && installed);
     chooseData_->setEnabled(configOk_ && !busy);
-    remove_->setEnabled(configOk_ && !busy && table_->currentRow() >= 0);
-    backup_->setEnabled(configOk_ && !busy && table_->currentRow() >= 0);
+    remove_->setEnabled(configOk_ && !busy && installed);
+    backup_->setEnabled(configOk_ && !busy && !tag.isEmpty());
     openData_->setEnabled(configOk_ && !busy);
     refresh_->setEnabled(!client_.busy() && !busy);
 }
@@ -219,12 +324,15 @@ void Window::installSelected() {
     const QString note = asset.digest.isEmpty()
         ? QStringLiteral("GitHub не предоставляет SHA-256: проверка происхождения архива не выполняется.")
         : QStringLiteral("SHA-256 будет сравнен с данными GitHub. Это не независимая цифровая подпись.");
-    if (QMessageBox::question(this, QStringLiteral("Экспериментальная установка"),
-        QStringLiteral("Установить %1 в каталог данных лаунчера? Реальный пакет и установка на Windows в этой среде не проверены.\n\n%2").arg(installing_.tag, note)) != QMessageBox::Yes) return;
-    const auto root = QDir(dataRoot_).filePath("games");
-    InstallStore store(root);
-    if (!store.initialize(&error)) { QMessageBox::warning(this, QStringLiteral("Установка"), error); return; }
-    const auto temp = QDir(root).filePath("temporary");
+    const auto destination = QDir(launcherDir_).filePath("versions");
+    if (QMessageBox::question(this, QStringLiteral("Установка версии"),
+        QStringLiteral("Установить %1 рядом с лаунчером?\n\n%2\n\n%3\n\nКаталог должен быть доступен для записи. Миры и старые установки не перемещаются.")
+            .arg(installing_.tag, QDir::toNativeSeparators(destination), note)) != QMessageBox::Yes) return;
+    auto store = InstallStore::portable(launcherDir_);
+    if (!store.initialize(&error)) {
+        QMessageBox::warning(this, QStringLiteral("Установка"), QStringLiteral("Не удалось создать каталог versions рядом с лаунчером: %1\n\nПереместите лаунчер в папку с правом записи, например не в Program Files.").arg(error)); return;
+    }
+    const auto temp = store.temporaryPath();
     if (!downloader_.start(installing_, temp, &error)) { QMessageBox::warning(this, QStringLiteral("Установка"), error); return; }
     installProgress_->setValue(0); status_->setText(QStringLiteral("Загрузка архива…")); updateInstallControls();
 }
@@ -241,7 +349,7 @@ void Window::playSelected() {
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const QString tag = item->text();
     if (tag != "0.0.2" && tag != "0.0.3" && tag != "0.0.3a") {
-        QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Аргументы мира подтверждены по исходникам только для 0.0.2, 0.0.3 и 0.0.3a. Версия 0.0.1 требует отдельного сервера. Запуск этой версии пока не поддерживается.")); return;
+        QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Аргументы мира подтверждены по исходникам только для 0.0.2, 0.0.3 и 0.0.3a. Запуск других версий пока не поддерживается.")); return;
     }
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
     const auto world = QDir(dataRoot_).absoluteFilePath("worlds/" + id + "/default");
@@ -256,7 +364,7 @@ void Window::playSelected() {
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     verifying_ = true; installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Проверка всех файлов версии…")); updateInstallControls();
     using Result = QPair<std::shared_ptr<VerifiedInstall>, QString>;
-    auto *watcher = new QFutureWatcher<Result>(this); const auto root = QDir(dataRoot_).filePath("games");
+    auto *watcher = new QFutureWatcher<Result>(this); const auto store = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, world, settings] {
         auto result = watcher->result(); watcher->deleteLater(); verifying_ = false; installProgress_->setRange(0, 100); installProgress_->setValue(0);
         if (!result.first) { status_->setText(QStringLiteral("Запуск отменён: ") + result.second); updateInstallControls(); return; }
@@ -264,7 +372,7 @@ void Window::playSelected() {
         else status_->setText(QStringLiteral("Запуск игры…"));
         updateInstallControls();
     });
-    watcher->setFuture(QtConcurrent::run([root, tag] { QString error; auto lease = InstallStore(root).acquireVerified(tag, &error); return qMakePair(lease, error); }));
+    watcher->setFuture(QtConcurrent::run([store, tag] { QString error; auto lease = store.acquireVerified(tag, &error); return qMakePair(lease, error); }));
 }
 
 void Window::chooseDataRoot() {
@@ -280,16 +388,17 @@ void Window::removeSelected() {
     auto *item = table_->item(table_->currentRow(), 1);
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const auto tag = item->text();
+    const auto store = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
     if (QMessageBox::warning(this, QStringLiteral("Удалить версию"),
-        QStringLiteral("Удалить игровые файлы версии %1? Миры и настройки в каталоге данных останутся без изменений.").arg(tag), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        QStringLiteral("Удалить игровые файлы версии %1?\n%2\n\nМиры, настройки и другие установки останутся без изменений.").arg(tag, QDir::toNativeSeparators(store.versionPath(tag))), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     verifying_ = true; updateInstallControls(); status_->setText(QStringLiteral("Удаление игровых файлов…"));
-    auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this); const auto root = QDir(dataRoot_).filePath("games");
+    auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
         const auto result = watcher->result(); watcher->deleteLater(); verifying_ = false;
         status_->setText(result.first ? QStringLiteral("Версия удалена; миры и настройки сохранены.") : QStringLiteral("Ошибка удаления: ") + result.second);
         populate(); updateInstallControls();
     });
-    watcher->setFuture(QtConcurrent::run([root, tag] { QString error; bool ok = InstallStore(root).removeVersion(tag, &error); return qMakePair(ok, error); }));
+    watcher->setFuture(QtConcurrent::run([store, tag] { QString error; bool ok = store.removeVersion(tag, &error); return qMakePair(ok, error); }));
 }
 
 void Window::backupSelected() {
@@ -312,4 +421,10 @@ void Window::backupSelected() {
         status_->setText(result.first ? QStringLiteral("Резервная копия создана: ") + result.second : QStringLiteral("Копия не создана: ") + result.second); updateInstallControls();
     });
     watcher->setFuture(QtConcurrent::run([world, backups, token] { QString created, error; bool ok = backupWorld(world, backups, &created, &error, token.get()); return qMakePair(ok, ok ? created : error); }));
+}
+
+void Window::resizeEvent(QResizeEvent *event) {
+    QMainWindow::resizeEvent(event);
+    if (sidebar_) sidebar_->setVisible(event->size().width() >= 920);
+    if (cards_) cards_->setDirection(event->size().width() < 1030 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
 }

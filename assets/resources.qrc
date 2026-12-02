@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/art">
+    <file alias="landscape.jpg">voxel-landscape.jpg</file>
+  </qresource>
+</RCC>
