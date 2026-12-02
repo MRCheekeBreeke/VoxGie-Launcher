@@ -8,6 +8,7 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QScrollArea { border: none; }
         QWidget#sidebar { background: #0d171c; border-right: 1px solid #1c2c30; }
         QWidget#card { background: #101e24; border: 1px solid #203237; border-radius: 16px; }
+        QWidget#whatsNewCard { background: #101e24; border: 1px solid #4c7770; border-radius: 12px; }
         QWidget#statusCard { background: #101d22; border: 1px solid #203337; border-radius: 12px; }
         QWidget#navActive { background: #192f30; border: 1px solid #294940; border-radius: 10px; }
         QLabel { background: transparent; border: 0; }
@@ -16,6 +17,7 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QLabel#navText { color: #91e9c7; font-weight: 700; font-size: 10pt; }
         QLabel#eyebrow { color: #73dcb7; font-size: 8pt; font-weight: 700; letter-spacing: 2px; }
         QLabel#muted { color: #809994; font-size: 9pt; }
+        QLabel#updateStatus { color: #9ebbb2; font-size: 9pt; }
         QLabel#dim { color: #647f7b; font-size: 8pt; }
         QLabel#title { color: #f0faf6; font-size: 22pt; font-weight: 750; }
         QLabel#sectionTitle { color: #eef8f4; font-size: 15pt; font-weight: 700; }

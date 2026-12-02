@@ -6,6 +6,8 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
+#include <QDesktopServices>
+#include <QPushButton>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -28,6 +30,13 @@ static bool local(const InstallStore &store, const QString &tag, bool pre) {
     QJsonObject manifest{{"version", 1}, {"tag", tag}, {"name", tag}, {"prerelease", pre}, {"published_at", "2024-01-01T00:00:00Z"}};
     return f.write(QJsonDocument(manifest).toJson()) > 0;
 }
+class UrlReceiver : public QObject {
+    Q_OBJECT
+public:
+    QUrl last;
+public slots:
+    void open(const QUrl &url) { last = url; }
+};
 class WindowTests : public QObject {
     Q_OBJECT
 private slots:
@@ -51,6 +60,17 @@ private slots:
         QVERIFY2(!QImage(":/art/landscape-dusk.jpg").isNull(), "Dusk image cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-night.jpg").isNull(), "Night image cannot be decoded");
         Window window(nullptr, false, temp.filePath("launcher"));
+        auto *notes = window.findChild<QWidget *>("whatsNewCard"); QVERIFY(notes); QVERIFY(!notes->isHidden());
+        auto *dismiss = window.findChild<QPushButton *>("dismissNotes"); QVERIFY(dismiss); dismiss->click(); QVERIFY(notes->isHidden());
+        auto *show = window.findChild<QPushButton *>("showNotes"); QVERIFY(show); show->click(); QVERIFY(!notes->isHidden()); dismiss->click();
+        { Window restored(nullptr, false, temp.filePath("launcher")); QVERIFY(restored.findChild<QWidget *>("whatsNewCard")->isHidden()); }
+        UrlReceiver receiver; QDesktopServices::setUrlHandler("file", &receiver, "open");
+        auto *openVersions = window.findChild<QPushButton *>("openVersions"); QVERIFY(openVersions); openVersions->click();
+        QCOMPARE(QDir::cleanPath(receiver.last.toLocalFile()), QDir::cleanPath(temp.filePath("launcher/versions")));
+        receiver.last = QUrl(); auto *openData = window.findChild<QPushButton *>("openData"); QVERIFY(openData); openData->click();
+        QCOMPARE(QDir::cleanPath(receiver.last.toLocalFile()), QDir::cleanPath(data));
+        QDesktopServices::unsetUrlHandler("file");
+        QVERIFY(window.findChild<QLabel *>("updateStatus"));
         auto *table = window.findChild<QTableWidget *>("releaseTable"); QVERIFY(table);
         auto *filter = window.findChild<QComboBox *>("releaseFilter"); QVERIFY(filter);
         auto *selected = window.findChild<QLabel *>("selectedVersion"); QVERIFY(selected);

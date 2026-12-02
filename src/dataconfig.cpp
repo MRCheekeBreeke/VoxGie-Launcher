@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QRegularExpression>
 #include <QTemporaryFile>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -20,15 +21,19 @@ bool invalidLink(const QString &path) {
 #endif
 }
 bool validTheme(const QString &theme) { return theme == "meadow" || theme == "dusk" || theme == "night"; }
+bool validNotes(const QString &version) {
+    static const QRegularExpression re(QStringLiteral("^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"));
+    return version.isEmpty() || re.match(version).hasMatch();
+}
 bool validRoot(const QString &root) { return !root.isEmpty() && QDir::isAbsolutePath(root) && root.size() <= 16000; }
 }
 DataConfig::DataConfig(QString path) : path_(std::move(path)) {}
-bool DataConfig::load(const QString &fallback, QString *dataRoot, QString *error, QString *theme) const {
+bool DataConfig::load(const QString &fallback, QString *dataRoot, QString *error, QString *theme, QString *seenNotes) const {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     if (!dataRoot || !validRoot(fallback)) return fail(QStringLiteral("Недоступен стандартный каталог данных"));
     QFileInfo info(path_);
     if (invalidLink(path_)) return fail(QStringLiteral("Конфигурация является ссылкой"));
-    if (!info.exists()) { *dataRoot = QDir::cleanPath(fallback); if (theme) *theme = QStringLiteral("meadow"); if (error) error->clear(); return true; }
+    if (!info.exists()) { *dataRoot = QDir::cleanPath(fallback); if (theme) *theme = QStringLiteral("meadow"); if (seenNotes) seenNotes->clear(); if (error) error->clear(); return true; }
     QFile f(path_); if (!safeExistingDataPath(path_) || !info.isFile() || !f.open(QIODevice::ReadOnly) || f.size() > 65536) return fail(QStringLiteral("Конфигурация недоступна"));
     QJsonParseError pe; auto doc = QJsonDocument::fromJson(f.readAll(), &pe); auto o = doc.object();
     const auto root = o.value("data_root").toString();
@@ -37,6 +42,10 @@ bool DataConfig::load(const QString &fallback, QString *dataRoot, QString *error
     const auto value = o.value("theme");
     if (!value.isUndefined() && (!value.isString() || !validTheme(value.toString())))
         return fail(QStringLiteral("Неизвестная тема в конфигурации. Файл не будет перезаписан."));
+    const auto notes = o.value("seen_notes");
+    if (!notes.isUndefined() && (!notes.isString() || !validNotes(notes.toString())))
+        return fail(QStringLiteral("Некорректная версия заметок в конфигурации. Файл не будет перезаписан."));
+    if (seenNotes) *seenNotes = notes.toString();
     *dataRoot = QDir::cleanPath(root); if (theme) *theme = value.isUndefined() ? QStringLiteral("meadow") : value.toString();
     if (error) error->clear();
     return true;
@@ -44,24 +53,30 @@ bool DataConfig::load(const QString &fallback, QString *dataRoot, QString *error
 bool DataConfig::save(const QString &root, QString *error) const {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     if (!validRoot(root)) return fail(QStringLiteral("Недопустимый каталог данных"));
-    QString previous, theme;
-    if (!load(root, &previous, error, &theme)) return false; // never overwrite newly corrupted config
+    QString previous, theme, seenNotes;
+    if (!load(root, &previous, error, &theme, &seenNotes)) return false; // never overwrite newly corrupted config
     if (!ensureDataDirectory(root)) return fail(QStringLiteral("Недопустимый каталог данных"));
     QTemporaryFile test(QDir(root).filePath(".write-test-XXXXXX"));
     if (!test.open()) return fail(QStringLiteral("Нет доступа к записи в каталог данных"));
     test.close(); test.remove();
-    return write(root, theme, error);
+    return write(root, theme, seenNotes, error);
 }
 bool DataConfig::saveTheme(const QString &fallback, const QString &theme, QString *error) const {
     if (!validTheme(theme)) { if (error) *error = QStringLiteral("Неизвестная тема"); return false; }
-    QString root;
-    if (!load(fallback, &root, error)) return false;
-    return write(root, theme, error);
+    QString root, seenNotes;
+    if (!load(fallback, &root, error, nullptr, &seenNotes)) return false;
+    return write(root, theme, seenNotes, error);
 }
-bool DataConfig::write(const QString &root, const QString &theme, QString *error) const {
+bool DataConfig::saveSeenNotes(const QString &fallback, const QString &version, QString *error) const {
+    if (version.isEmpty() || !validNotes(version)) { if (error) *error = QStringLiteral("Некорректная версия заметок"); return false; }
+    QString root, theme;
+    if (!load(fallback, &root, error, &theme)) return false;
+    return write(root, theme, version, error);
+}
+bool DataConfig::write(const QString &root, const QString &theme, const QString &seenNotes, QString *error) const {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     if (!ensureDataDirectory(QFileInfo(path_).absolutePath()) || invalidLink(path_)) return fail(QStringLiteral("Небезопасный путь конфигурации"));
-    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"data_root", QDir::cleanPath(root)}, {"theme", theme}}).toJson(QJsonDocument::Compact);
+    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"data_root", QDir::cleanPath(root)}, {"theme", theme}, {"seen_notes", seenNotes}}).toJson(QJsonDocument::Compact);
     QSaveFile file(path_);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) return fail(QStringLiteral("Не удалось сохранить конфигурацию"));
     if (error) error->clear();

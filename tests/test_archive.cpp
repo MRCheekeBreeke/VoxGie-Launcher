@@ -224,14 +224,20 @@ private slots:
     void config() {
         QTemporaryDir temp; QVERIFY(temp.isValid()); QString root, error;
         DataConfig config(temp.filePath("config/launcher.json")); auto fallback = temp.filePath("default");
-        QString theme;
-        QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow"));
+        QString theme, seenNotes;
+        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow")); QVERIFY(seenNotes.isEmpty());
+        QVERIFY(!config.saveSeenNotes(fallback, "1.0.0/../unsafe", &error));
+        QVERIFY(config.saveSeenNotes(fallback, "0.1.4", &error));
         QVERIFY(config.saveTheme(fallback, "night", &error));
         QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("night"));
         QVERIFY(!config.saveTheme(fallback, "untrusted", &error));
         const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
-        QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night"));
-        const auto path = temp.filePath("config/launcher.json"); QVERIFY(writeBytes(path, "not-json"));
+        QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night")); QCOMPARE(seenNotes, QString("0.1.4"));
+        const auto path = temp.filePath("config/launcher.json");
+        QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","seen_notes":false})"));
+        QVERIFY(!config.load(fallback, &root, &error));
+        QVERIFY(!config.saveSeenNotes(fallback, "0.1.4", &error));
+        QVERIFY(writeBytes(path, "not-json"));
         QVERIFY(!config.load(fallback, &root, &error));
         QVERIFY(!config.save(selected, &error));
         QFile f(path); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("not-json"));

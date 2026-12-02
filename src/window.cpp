@@ -38,7 +38,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
     config_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("launcher.json")) {
     const auto defaultRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    QString configError, theme = QStringLiteral("meadow"); configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme);
+    QString configError, theme = QStringLiteral("meadow"), seenNotes; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme, &seenNotes);
     if (!configOk_) dataRoot_ = defaultRoot;
     launcherDir_ = launcherDir.isEmpty() ? SelfUpdate::rootForExecutable(QCoreApplication::applicationDirPath()) : launcherDir;
     setWindowTitle(QStringLiteral("VoxGie Launcher"));
@@ -93,6 +93,25 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     themeChoice->setEnabled(configOk_); themeRow->addWidget(themeChoice); themeRow->addStretch();
     layout->addLayout(themeRow);
 
+    auto *notes = new QWidget; notes->setObjectName("whatsNewCard");
+    auto *notesLayout = new QVBoxLayout(notes); notesLayout->setContentsMargins(20, 16, 20, 16); notesLayout->setSpacing(7);
+    auto *notesHeader = new QHBoxLayout;
+    notesHeader->addWidget(label(QStringLiteral("ЧТО НОВОГО  /  %1").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "eyebrow"));
+    notesHeader->addStretch();
+    auto *dismissNotes = new QPushButton(QStringLiteral("Понятно")); dismissNotes->setObjectName("dismissNotes");
+    notesHeader->addWidget(dismissNotes); notesLayout->addLayout(notesHeader);
+    auto *notesBody = label(QStringLiteral("Быстрый доступ к папкам игры и данных · Понятные этапы автообновления · Этот экран можно открыть снова."), "muted");
+    notesBody->setObjectName("whatsNewBody"); notesLayout->addWidget(notesBody);
+    notes->setVisible(configOk_ && seenNotes != QStringLiteral(VOXGIE_LAUNCHER_VERSION));
+    layout->addWidget(notes);
+    connect(dismissNotes, &QPushButton::clicked, this, [this, notes, defaultRoot] {
+        QString error;
+        if (!config_.saveSeenNotes(defaultRoot, QStringLiteral(VOXGIE_LAUNCHER_VERSION), &error)) {
+            QMessageBox::warning(this, QStringLiteral("Что нового"), QStringLiteral("Не удалось сохранить отметку: ") + error); return;
+        }
+        notes->hide();
+    });
+
     auto *hero = new HeroBanner; hero->setTheme(theme); auto *heroLayout = new QVBoxLayout(hero); heroLayout->setContentsMargins(32, 28, 32, 27); heroLayout->setSpacing(6);
     heroLayout->addWidget(label(QStringLiteral("VOXGIE  /  ТВОЯ ПЕСОЧНИЦА"), "heroEyebrow")); heroLayout->addSpacing(5);
     heroLayout->addWidget(label(QStringLiteral("Миры начинаются\nздесь."), "heroTitle"));
@@ -139,8 +158,10 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     backup_ = new QPushButton(QStringLiteral("Резервная копия мира")); backup_->setObjectName("quiet"); profileLayout->addWidget(backup_);
     auto *profileActions = new QHBoxLayout; profileActions->setSpacing(8);
     chooseData_ = new QPushButton(QStringLiteral("Каталог данных")); chooseData_->setObjectName("quiet");
-    openData_ = new QPushButton(QStringLiteral("Открыть")); openData_->setObjectName("quiet");
+    openData_ = new QPushButton(QStringLiteral("Открыть данные")); openData_->setObjectName("openData");
     profileActions->addWidget(chooseData_); profileActions->addWidget(openData_); profileLayout->addLayout(profileActions);
+    auto *openVersions = new QPushButton(QStringLiteral("Папка установленных версий"));
+    openVersions->setObjectName("openVersions"); profileLayout->addWidget(openVersions);
     remove_ = new QPushButton(QStringLiteral("Удалить версию")); remove_->setObjectName("quiet"); profileLayout->addWidget(remove_);
     profileLayout->addStretch(); cards_->addWidget(profile, 2); layout->addLayout(cards_);
 
@@ -151,8 +172,10 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     status_ = label(QStringLiteral("Подготовка…"), "muted"); status_->setTextFormat(Qt::PlainText); status_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard); activityLayout->addWidget(status_);
     installProgress_ = new QProgressBar; installProgress_->setRange(0, 100); installProgress_->setValue(0); installProgress_->setTextVisible(false); activityLayout->addWidget(installProgress_);
     layout->addWidget(activity);
-    auto *updates = new QHBoxLayout; updateStatus_ = label(QStringLiteral("Лаунчер %1 · автообновление").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "dim");
+    auto *updates = new QHBoxLayout; updateStatus_ = label(QStringLiteral("Лаунчер %1 · автообновление").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "updateStatus");
     updateStatus_->setTextFormat(Qt::PlainText); updates->addWidget(updateStatus_, 1);
+    auto *showNotes = new QPushButton(QStringLiteral("Что нового")); showNotes->setObjectName("showNotes"); updates->addWidget(showNotes);
+    connect(showNotes, &QPushButton::clicked, this, [notes, scroll] { notes->show(); scroll->ensureWidgetVisible(notes); });
     checkUpdate_ = new QPushButton(QStringLiteral("Проверить лаунчер")); checkUpdate_->setObjectName("quiet"); updates->addWidget(checkUpdate_); layout->addLayout(updates);
     scroll->setWidget(content); shell->addWidget(scroll, 1); setCentralWidget(central);
 
@@ -175,13 +198,21 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
         if (!ensureDataDirectory(dataRoot_) || !QDesktopServices::openUrl(QUrl::fromLocalFile(dataRoot_)))
             QMessageBox::warning(this, QStringLiteral("Каталог данных"), QStringLiteral("Не удалось открыть каталог данных."));
     });
+    connect(openVersions, &QPushButton::clicked, this, [this] {
+        const auto path = QDir(launcherDir_).filePath("versions");
+        if (!QFileInfo(path).isDir() || !safeExistingDataPath(path)) {
+            QMessageBox::information(this, QStringLiteral("Папка версий"), QStringLiteral("Папка versions ещё не создана или недоступна. Новые версии игры будут установлены в: %1").arg(QDir::toNativeSeparators(path))); return;
+        }
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+            QMessageBox::warning(this, QStringLiteral("Папка версий"), QStringLiteral("Не удалось открыть папку: %1").arg(QDir::toNativeSeparators(path)));
+    });
     connect(cancelInstall_, &QPushButton::clicked, this, [this] { if (downloader_.busy()) downloader_.cancel(); if (installCancel_) installCancel_->store(true); });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &Window::updateInstallControls);
     launcherClient_.setRepository(QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY));
     launcherClient_.setLatestOnly(true);
     checkUpdate_->setEnabled(!QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY).isEmpty());
     connect(checkUpdate_, &QPushButton::clicked, this, [this] {
-        checkUpdate_->setEnabled(false); updateStatus_->setText(QStringLiteral("Проверка релизов лаунчера…")); launcherClient_.refresh();
+        checkUpdate_->setEnabled(false); updateStatus_->setText(QStringLiteral("Проверяем последнюю стабильную версию лаунчера…")); launcherClient_.refresh();
     });
     connect(&launcherClient_, &GithubClient::failed, this, [this](const QString &error) {
         checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Ошибка проверки лаунчера: ") + error);
@@ -212,7 +243,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
 #endif
     });
     connect(&launcherDownloader_, &Downloader::progress, this, [this](qint64 done, qint64 total) {
-        updateStatus_->setText(QStringLiteral("Обновление лаунчера: %1 / %2 МБ").arg(done / 1024 / 1024).arg(total / 1024 / 1024));
+        updateStatus_->setText(QStringLiteral("Скачиваем обновление %1: %2 / %3 МБ").arg(launcherUpdate_.tag).arg(done / 1024 / 1024).arg(total / 1024 / 1024));
     });
     connect(&launcherDownloader_, &Downloader::failed, this, [this](const QString &error) {
         checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление не выполнено: ") + error); updateInstallControls();
@@ -220,13 +251,13 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     connect(&launcherDownloader_, &Downloader::completed, this, [this](bool checked) {
         const auto archive = launcherDownloader_.takeFile();
         if (!checked || archive.isEmpty()) { checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Нет проверенной контрольной суммы обновления.")); updateInstallControls(); return; }
-        launcherUpdateInstalling_ = true; updateInstallControls(); updateStatus_->setText(QStringLiteral("Проверяем и готовим новую версию лаунчера…"));
+        launcherUpdateInstalling_ = true; updateInstallControls(); updateStatus_->setText(QStringLiteral("SHA-256 проверен. Проверяем и распаковываем обновление %1…").arg(launcherUpdate_.tag));
         const auto root = launcherDir_; const auto release = launcherUpdate_;
         auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
         connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
             const auto result = watcher->result(); watcher->deleteLater(); launcherUpdateInstalling_ = false;
             if (!result.first) { checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление не выполнено: ") + result.second); }
-            else { launcherUpdatePending_ = true; updateStatus_->setText(QStringLiteral("Обновление готово; перезапуск после завершения операций и игры.")); }
+            else { launcherUpdatePending_ = true; }
             updateInstallControls();
         });
         watcher->setFuture(QtConcurrent::run([root, release, archive] {
@@ -342,6 +373,12 @@ void Window::useCache(const QString &reason) {
 
 void Window::updateInstallControls() {
     const bool busy = downloader_.busy() || extracting_ || verifying_ || backing_ || game_.busy() || launcherDownloader_.busy() || launcherUpdateInstalling_ || launcherUpdatePending_;
+    if (launcherUpdatePending_) {
+        if (game_.busy()) updateStatus_->setText(QStringLiteral("Обновление %1 готово. Ожидаем завершения игры перед перезапуском.").arg(launcherUpdate_.tag));
+        else if (downloader_.busy() || extracting_ || verifying_ || backing_)
+            updateStatus_->setText(QStringLiteral("Обновление %1 готово. Ожидаем завершения текущей операции.").arg(launcherUpdate_.tag));
+        else updateStatus_->setText(QStringLiteral("Обновление %1 готово. Перезапускаем лаунчер…").arg(launcherUpdate_.tag));
+    }
     if (launcherUpdatePending_ && !launcherApplyQueued_ && !downloader_.busy() && !extracting_ && !verifying_ && !backing_ && !game_.busy()) {
         launcherApplyQueued_ = true; QTimer::singleShot(0, this, &Window::tryApplyLauncherUpdate);
     }
@@ -491,6 +528,8 @@ void Window::resizeEvent(QResizeEvent *event) {
 void Window::tryApplyLauncherUpdate() {
     launcherApplyQueued_ = false;
     if (!launcherUpdatePending_ || downloader_.busy() || extracting_ || verifying_ || backing_ || game_.busy()) return;
+    updateStatus_->setText(QStringLiteral("Запускаем обновление %1 и ожидаем подтверждения…").arg(launcherUpdate_.tag));
+    updateStatus_->repaint();
     QString error; const auto updated = SelfUpdate::currentExecutable(launcherDir_, &error);
     if (!updated.isEmpty() && SelfUpdate::handoff(launcherDir_, updated, &error)) {
         launcherUpdatePending_ = false; QCoreApplication::quit(); return;
