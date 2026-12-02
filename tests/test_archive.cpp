@@ -13,7 +13,12 @@
 #include <atomic>
 #include <cstdlib>
 #include <future>
-#ifndef Q_OS_WIN
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -147,7 +152,14 @@ private slots:
         QVERIFY(!QFileInfo::exists(QDir(world).filePath(".lock")));
         QVERIFY(writeBytes(QDir(world).filePath(".lock"), "")); QVERIFY(writeBytes(QDir(world).filePath("chunk.vgc"), "existing data"));
         std::atomic_bool cancelled{true}; QVERIFY(!backupWorld(world, backups, &result, &error, &cancelled));
-#ifndef Q_OS_WIN
+#ifdef Q_OS_WIN
+        auto lockPath = QDir(world).filePath(".lock");
+        HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(lockPath.utf16()), GENERIC_READ | GENERIC_WRITE,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(handle != INVALID_HANDLE_VALUE); OVERLAPPED ov{};
+        QVERIFY(LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov));
+        QVERIFY(!backupWorld(world, backups, &result, &error)); CloseHandle(handle);
+#else
         int fd = ::open(QFile::encodeName(QDir(world).filePath(".lock")).constData(), O_RDWR); QVERIFY(fd >= 0); QCOMPARE(::flock(fd, LOCK_EX | LOCK_NB), 0);
         QVERIFY(!backupWorld(world, backups, &result, &error)); ::close(fd);
 #endif

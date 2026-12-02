@@ -10,6 +10,18 @@ New-Item -ItemType Directory -Force "$stage/licenses" | Out-Null
 Copy-Item 'licenses/miniz.txt' "$stage/licenses/miniz.txt"
 & windeployqt --release --no-translations "$stage/VoxGieLauncher.exe"
 if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed' }
+# Copy the supported MSVC redistributable DLLs explicitly. windeployqt can
+# silently skip them when VCINSTALLDIR is not set in the runner environment.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'Visual Studio redistributables not found' }
+$redistBase = Join-Path $vs 'VC/Redist/MSVC'
+$redist = Get-ChildItem $redistBase -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (!$redist) { throw 'MSVC redist directory missing' }
+$crt = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT'
+if (!(Test-Path $crt -PathType Container)) { throw 'MSVC x64 CRT directory missing' }
+Copy-Item "$crt/*.dll" $stage -Force
+Copy-Item 'licenses/MSVC-runtime.txt' "$stage/licenses/MSVC-runtime.txt"
 
 # License texts and third-party notices from the exact Qt 6.8.3 qtbase source.
 $source = Join-Path $root 'build/qtbase-source.tar.gz'
@@ -29,7 +41,7 @@ Get-ChildItem $thirdparty -File -Recurse | Where-Object {
     New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
     Copy-Item $_.FullName $destination
 }
-foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
+foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $stage $file) -PathType Leaf)) { throw "Package is missing $file" }
 }
 $zip = "VoxGie-Launcher-$version-windows-x64.zip"
@@ -37,7 +49,26 @@ if (Test-Path "build/$zip") { Remove-Item "build/$zip" }
 Compress-Archive -Path "$stage/*" -DestinationPath "build/$zip" -CompressionLevel Optimal
 $check = Join-Path $root 'build/package-check'
 Expand-Archive -Path "build/$zip" -DestinationPath $check -Force
-foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
+foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $check $file) -PathType Leaf)) { throw "ZIP is missing $file" }
 }
 "$((Get-FileHash -Algorithm SHA256 "build/$zip").Hash.ToLowerInvariant())  $zip" | Set-Content -Encoding ascii "build/$zip.sha256"
+
+# Start the extracted package with the Qt SDK removed from PATH, so missing
+# bundled DLLs/plugins fail here rather than being masked by the SDK. This is
+# only a headless startup check, not a visual or gameplay test.
+$oldPath = $env:PATH
+$oldLocal = $env:LOCALAPPDATA
+try {
+    $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
+    $env:LOCALAPPDATA = Join-Path $root 'build/package-smoke-data'
+    New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+    $proc = Start-Process -FilePath (Join-Path $check 'VoxGieLauncher.exe') -WorkingDirectory $check -PassThru
+    Start-Sleep -Seconds 5
+    $proc.Refresh()
+    if ($proc.HasExited) { throw "Packaged launcher exited during startup: $($proc.ExitCode)" }
+} finally {
+    if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+    $env:PATH = $oldPath
+    $env:LOCALAPPDATA = $oldLocal
+}

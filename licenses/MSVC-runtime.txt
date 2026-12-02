@@ -1,0 +1,7 @@
+Microsoft Visual C++ Redistributable Runtime Libraries
+
+The accompanying Microsoft runtime DLLs are redistributable components of
+Microsoft Visual Studio. Copyright Microsoft Corporation. All rights reserved.
+Their redistribution is subject to the applicable Visual Studio license terms
+and Microsoft's current redistributable files documentation:
+https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
