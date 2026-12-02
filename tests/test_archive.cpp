@@ -1,0 +1,197 @@
+#include "zipstage.h"
+#include "assetselection.h"
+#include "installstore.h"
+#include "dataconfig.h"
+#include "worldbackup.h"
+#include <QLockFile>
+#include <miniz.h>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <atomic>
+#include <cstdlib>
+#include <future>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
+static QByteArray makeZip(const QList<QPair<QByteArray, QByteArray>> &entries) {
+    mz_zip_archive zip{};
+    if (!mz_zip_writer_init_heap(&zip, 0, 0)) return {};
+    for (const auto &entry : entries) {
+        if (!mz_zip_writer_add_mem(&zip, entry.first.constData(), entry.second.constData(), size_t(entry.second.size()), MZ_NO_COMPRESSION)) {
+            mz_zip_writer_end(&zip); return {};
+        }
+    }
+    void *buf = nullptr; size_t size = 0;
+    if (!mz_zip_writer_finalize_heap_archive(&zip, &buf, &size)) { mz_zip_writer_end(&zip); return {}; }
+    QByteArray result(static_cast<const char *>(buf), qsizetype(size));
+    mz_free(buf); mz_zip_writer_end(&zip); return result;
+}
+static bool writeBytes(const QString &name, const QByteArray &bytes) {
+    QFile f(name); return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+class Tests : public QObject {
+    Q_OBJECT
+private slots:
+    void assetSelection() {
+        Release r; r.tag = "0.0.3a";
+        Asset a; a.name = "VoxGie-0.0.3a-windows-x64.zip";
+        a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/0.0.3a/VoxGie-0.0.3a-windows-x64.zip");
+        a.size = 1496715; a.digest = "sha256:bb0f4b3ca58b68de6492f14b6edea814b92231cd153848f7a2f686d08b5c804e";
+        r.assets = {a}; Asset selected; QString error;
+        QVERIFY2(selectWindowsAsset(r, &selected, &error), qPrintable(error)); QCOMPARE(selected.digest, a.digest);
+        r.assets.append(a); QVERIFY(!selectWindowsAsset(r, &selected, &error));
+        r.assets = {a}; r.tag = "../bad"; QVERIFY(!selectWindowsAsset(r, &selected, &error));
+        r.tag = "0.0.3a"; r.assets[0].url = QUrl("https://example.com/evil.zip"); QVERIFY(!selectWindowsAsset(r, &selected, &error));
+        r.assets = {a}; r.assets[0].digest = "sha256:bad"; QVERIFY(!selectWindowsAsset(r, &selected, &error));
+        r.assets[0].digest.clear(); QVERIFY(selectWindowsAsset(r, &selected, &error));
+    }
+    void extract() {
+        QTemporaryDir temp; QVERIFY(temp.isValid());
+        auto zip = makeZip({{"voxgie_game.exe", "not-real-game"}, {"dir/file.txt", "hello"}, {"PLAY.bat", "ignored"}});
+        QVERIFY(!zip.isEmpty()); const auto path = temp.filePath(QString::fromUtf8("архив с пробелами.zip"));
+        QVERIFY(writeBytes(path, zip)); QVector<ExtractedFile> files; QString error;
+        const auto stage = temp.filePath(QString::fromUtf8("новый каталог"));
+        QVERIFY2(extractZipToNewStage(path, stage, &files, &error), qPrintable(error)); QCOMPARE(files.size(), 3);
+        QFile f(QDir(stage).filePath("dir/file.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("hello"));
+        QCOMPARE(files[1].sha256, QCryptographicHash::hash("hello", QCryptographicHash::Sha256));
+        QVERIFY(!extractZipToNewStage(path, stage, &files, &error));
+    }
+    void paths_data() {
+        QTest::addColumn<QByteArray>("name");
+        for (const QByteArray name : {"../escape", "/absolute", "C:/escape", "//host/share", "dir/../x", "dir\\evil", "NUL.txt", "dir/file.", "file:ads", "trailing /a", "evil.exe"})
+            QTest::newRow(name.constData()) << name;
+    }
+    void paths() {
+        QFETCH(QByteArray, name); QTemporaryDir temp; QVERIFY(temp.isValid());
+        QVERIFY(writeBytes(temp.filePath("a.zip"), makeZip({{"voxgie_game.exe", "game"}, {name, "x"}})));
+        QVector<ExtractedFile> files; QString error;
+        QVERIFY(!extractZipToNewStage(temp.filePath("a.zip"), temp.filePath("stage"), &files, &error));
+        QVERIFY(!QFileInfo::exists(temp.filePath("stage")));
+    }
+    void collisions() {
+        QTemporaryDir temp; QVector<ExtractedFile> files; QString error;
+        for (const auto &pair : {QPair<QByteArray, QByteArray>{"DATA/a.txt", "data/B.txt"}, {"file", "file/sub"}, {"same", "same"}}) {
+            QVERIFY(writeBytes(temp.filePath("a.zip"), makeZip({{"voxgie_game.exe", "x"}, {pair.first, "x"}, {pair.second, "x"}})));
+            QVERIFY(!extractZipToNewStage(temp.filePath("a.zip"), temp.filePath("stage"), &files, &error));
+        }
+    }
+    void symlinkEntry() {
+        QTemporaryDir temp; QVector<ExtractedFile> files; QString error;
+        auto data = makeZip({{"voxgie_game.exe", "x"}, {"link", "target"}});
+        // Change the second central directory record to Unix symlink mode.
+        auto first = data.indexOf(QByteArray("PK\x01\x02", 4));
+        auto second = data.indexOf(QByteArray("PK\x01\x02", 4), first + 4); QVERIFY(second >= 0);
+        data[second + 5] = 3; // version-made-by host = Unix
+        const quint32 attributes = quint32(0120777) << 16;
+        for (int i = 0; i < 4; ++i) data[second + 38 + i] = char(attributes >> (8 * i));
+        QVERIFY(writeBytes(temp.filePath("a.zip"), data));
+        QVERIFY(!extractZipToNewStage(temp.filePath("a.zip"), temp.filePath("stage"), &files, &error));
+    }
+    void installTransactions() {
+        QTemporaryDir temp; QVERIFY(temp.isValid());
+        QByteArray exe(256, '\0'); exe[0] = 'M'; exe[1] = 'Z'; exe[60] = char(128);
+        exe[128] = 'P'; exe[129] = 'E'; exe[132] = char(0x64); exe[133] = char(0x86);
+        const auto data = makeZip({{"voxgie_game.exe", exe}, {"file.txt", "original"}});
+        const auto path = temp.filePath("download.zip"); QVERIFY(writeBytes(path, data));
+        Release r; r.tag = "0.0.3a"; r.name = "test"; r.published = QDateTime::currentDateTimeUtc();
+        Asset a; a.name = "VoxGie-0.0.3a-windows-x64.zip";
+        a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/0.0.3a/VoxGie-0.0.3a-windows-x64.zip");
+        a.size = data.size(); a.digest = "sha256:" + QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex(); r.assets = {a};
+        InstallStore store(temp.filePath(QString::fromUtf8("данные с пробелами"))); QString error, actual;
+        QVERIFY2(store.install(r, path, &error), qPrintable(error)); QVERIFY2(store.verify(r.tag, &actual, &error), qPrintable(error));
+        QVERIFY(actual.endsWith("voxgie_game.exe"));
+        const auto version = store.versionPath(r.tag); const auto filePath = QDir(version).filePath("file.txt");
+        // Failed reinstall must preserve the old tree.
+        auto wrong = r; wrong.assets[0].digest = "sha256:" + QString(64, '0');
+        QVERIFY(!store.install(wrong, path, &error)); QVERIFY(store.verify(r.tag, &actual, &error));
+        std::atomic_bool cancelled{true}; QVERIFY(!store.install(r, path, &error, &cancelled)); QVERIFY(store.verify(r.tag, &actual, &error));
+        QVERIFY(writeBytes(filePath, "changed")); QVERIFY(!store.verify(r.tag, &actual, &error));
+        QVERIFY2(store.install(r, path, &error), qPrintable(error)); QVERIFY(store.verify(r.tag, &actual, &error));
+        QVERIFY(writeBytes(QDir(version).filePath("injected.dll"), "x")); QVERIFY(!store.verify(r.tag, &actual, &error));
+        QVERIFY(QFile::remove(QDir(version).filePath("injected.dll")));
+        // Simulate interruption after moving the existing version to backup.
+        const auto id = QFileInfo(version).fileName();
+        const auto backup = temp.filePath(QString::fromUtf8("данные с пробелами/backup/")) + id;
+        QVERIFY(QDir().rename(version, backup)); QVERIFY2(store.install(r, path, &error), qPrintable(error)); QVERIFY(store.verify(r.tag, &actual, &error));
+        QLockFile lock(temp.filePath(QString::fromUtf8("данные с пробелами/locks/")) + id + ".lock");
+        QVERIFY(lock.tryLock()); QVERIFY(!store.install(r, path, &error)); lock.unlock();
+        // A separate release coexists without touching the first.
+        auto second = r; second.tag = "0.0.3"; second.assets[0].name = "VoxGie-0.0.3-windows-x64.zip";
+        second.assets[0].url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/0.0.3/VoxGie-0.0.3-windows-x64.zip");
+        QVERIFY2(store.install(second, path, &error), qPrintable(error));
+        QVERIFY(store.verify(second.tag, &actual, &error)); QVERIFY(store.verify(r.tag, &actual, &error));
+        InstallStore concurrent(temp.filePath("fresh-concurrent"));
+        auto one = std::async(std::launch::async, [&] { QString e; return concurrent.install(r, path, &e); });
+        auto two = std::async(std::launch::async, [&] { QString e; return concurrent.install(second, path, &e); });
+        QVERIFY(one.get()); QVERIFY(two.get());
+        QVERIFY(concurrent.verify(r.tag, &actual, &error)); QVERIFY(concurrent.verify(second.tag, &actual, &error));
+        QCOMPARE(store.localReleases().size(), 2);
+        const auto world = temp.filePath(QString::fromUtf8("данные с пробелами/worlds/world/save"));
+        QVERIFY(QDir().mkpath(QFileInfo(world).absolutePath())); QVERIFY(writeBytes(world, "saved world"));
+        auto lease = store.acquireVerified(r.tag, &error); QVERIFY(lease); QVERIFY(!store.removeVersion(r.tag, &error));
+        lease.reset(); QVERIFY2(store.removeVersion(r.tag, &error), qPrintable(error));
+        QFile saved(world); QVERIFY(saved.open(QIODevice::ReadOnly)); QCOMPARE(saved.readAll(), QByteArray("saved world"));
+        QVERIFY(store.verify(second.tag, &actual, &error)); QVERIFY(!store.verify(r.tag, &actual, &error));
+    }
+    void backup() {
+        QTemporaryDir temp; const auto world = temp.filePath("world"), backups = temp.filePath("backups");
+        QVERIFY(QDir().mkpath(world)); QVERIFY(writeBytes(QDir(world).filePath("generator.txt"), "leafy-3"));
+        QString result, error;
+        QVERIFY(!backupWorld(world, backups, &result, &error)); // no creation of .lock in source
+        QVERIFY(!QFileInfo::exists(QDir(world).filePath(".lock")));
+        QVERIFY(writeBytes(QDir(world).filePath(".lock"), "")); QVERIFY(writeBytes(QDir(world).filePath("chunk.vgc"), "existing data"));
+        std::atomic_bool cancelled{true}; QVERIFY(!backupWorld(world, backups, &result, &error, &cancelled));
+#ifdef Q_OS_WIN
+        auto lockPath = QDir(world).filePath(".lock");
+        HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(lockPath.utf16()), GENERIC_READ | GENERIC_WRITE,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(handle != INVALID_HANDLE_VALUE); OVERLAPPED ov{};
+        QVERIFY(LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov));
+        QVERIFY(!backupWorld(world, backups, &result, &error)); CloseHandle(handle);
+#else
+        int fd = ::open(QFile::encodeName(QDir(world).filePath(".lock")).constData(), O_RDWR); QVERIFY(fd >= 0); QCOMPARE(::flock(fd, LOCK_EX | LOCK_NB), 0);
+        QVERIFY(!backupWorld(world, backups, &result, &error)); ::close(fd);
+#endif
+        QVERIFY2(backupWorld(world, backups, &result, &error), qPrintable(error));
+        QVERIFY(result.startsWith(backups)); QFile saved(QDir(result).filePath("chunk.vgc")); QVERIFY(saved.open(QIODevice::ReadOnly)); QCOMPARE(saved.readAll(), QByteArray("existing data"));
+        QVERIFY(QFileInfo::exists(QDir(result).filePath(".lock")));
+        QFile original(QDir(world).filePath("generator.txt")); QVERIFY(original.open(QIODevice::ReadOnly)); QCOMPARE(original.readAll(), QByteArray("leafy-3"));
+        QVERIFY(!backupWorld(world, QDir(world).filePath("nested"), &result, &error));
+        QVERIFY(!QFileInfo::exists(QDir(world).filePath("nested")));
+    }
+    void config() {
+        QTemporaryDir temp; QVERIFY(temp.isValid()); QString root, error;
+        DataConfig config(temp.filePath("config/launcher.json")); auto fallback = temp.filePath("default");
+        QVERIFY(config.load(fallback, &root, &error)); QCOMPARE(root, fallback);
+        const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
+        QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error)); QCOMPARE(root, selected);
+        const auto path = temp.filePath("config/launcher.json"); QVERIFY(writeBytes(path, "not-json"));
+        QVERIFY(!config.load(fallback, &root, &error));
+        QVERIFY(!config.save(selected, &error));
+        QFile f(path); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("not-json"));
+    }
+    void boundsCancellationAndCorruption() {
+        QTemporaryDir temp; QVector<ExtractedFile> files; QString error;
+        auto data = makeZip({{"voxgie_game.exe", "abcdefgh"}, {"file", "hi"}});
+        const auto path = temp.filePath("a.zip"), stage = temp.filePath("stage");
+        QVERIFY(writeBytes(path, data)); ExtractionLimits lim; lim.totalBytes = 3;
+        QVERIFY(!extractZipToNewStage(path, stage, &files, &error, lim)); QVERIFY(!QFileInfo::exists(stage));
+        std::atomic_bool cancelled{true}; QVERIFY(!extractZipToNewStage(path, stage, &files, &error, {}, &cancelled));
+        auto i = data.indexOf("abcdefgh"); QVERIFY(i >= 0); data[i] = 'z'; QVERIFY(writeBytes(path, data));
+        QVERIFY(!extractZipToNewStage(path, stage, &files, &error)); QVERIFY(!QFileInfo::exists(stage));
+        QVERIFY(writeBytes(path, "not a zip")); QVERIFY(!extractZipToNewStage(path, stage, &files, &error));
+    }
+};
+QTEST_GUILESS_MAIN(Tests)
+#include "test_archive.moc"
