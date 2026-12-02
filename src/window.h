@@ -1,0 +1,60 @@
+#pragma once
+#include "githubclient.h"
+#include "cache.h"
+#include "downloader.h"
+#include "gameprocess.h"
+#include "dataconfig.h"
+#include <memory>
+#include <atomic>
+#include <QMainWindow>
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QTableWidget;
+class QProgressBar;
+class QCloseEvent;
+class Window : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit Window(QWidget *parent = nullptr);
+protected:
+    void closeEvent(QCloseEvent *event) override;
+private:
+    void populate();
+    void updateInstallControls();
+    void installSelected();
+    void playSelected();
+    void chooseDataRoot();
+    void removeSelected();
+    void backupSelected();
+    void useCache(const QString &reason);
+    GithubClient client_;
+    GithubClient launcherClient_;
+    Downloader downloader_;
+    GameProcess game_;
+    ReleaseCache cache_;
+    DataConfig config_;
+    QVector<Release> releases_;
+    QComboBox *filter_;
+    QTableWidget *table_;
+    QLabel *status_;
+    QLabel *updateStatus_;
+    QPushButton *checkUpdate_;
+    QPushButton *refresh_;
+    QPushButton *cancel_;
+    QPushButton *install_;
+    QPushButton *play_;
+    QPushButton *chooseData_;
+    QPushButton *remove_;
+    QPushButton *backup_;
+    QPushButton *openData_;
+    QPushButton *cancelInstall_;
+    QProgressBar *installProgress_;
+    QString dataRoot_;
+    bool configOk_ = true;
+    Release installing_;
+    std::shared_ptr<std::atomic_bool> installCancel_;
+    bool extracting_ = false;
+    bool verifying_ = false;
+    bool backing_ = false;
+};
