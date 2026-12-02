@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(VoxGieLauncher VERSION 0.1.0 LANGUAGES C CXX)
+project(VoxGieLauncher VERSION 0.1.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
@@ -34,6 +34,11 @@ if(NOT VOXGIE_LAUNCHER_REPOSITORY STREQUAL "" AND NOT VOXGIE_LAUNCHER_REPOSITORY
     message(FATAL_ERROR "Invalid VOXGIE_LAUNCHER_REPOSITORY")
 endif()
 add_executable(VoxGieLauncher WIN32 src/main.cpp src/window.cpp src/hero.cpp assets/resources.qrc)
+if(WIN32)
+    # Embed the multi-resolution icon in the exe for Explorer and taskbar.
+    configure_file(assets/launcher.rc.in "${CMAKE_CURRENT_BINARY_DIR}/launcher.rc" @ONLY)
+    target_sources(VoxGieLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/launcher.rc")
+endif()
 target_link_libraries(VoxGieLauncher PRIVATE launcher_core Qt6::Widgets Qt6::Concurrent)
 target_compile_definitions(VoxGieLauncher PRIVATE
     VOXGIE_LAUNCHER_REPOSITORY="${VOXGIE_LAUNCHER_REPOSITORY}"

@@ -1,11 +1,16 @@
 $ErrorActionPreference = 'Stop'
 Write-Output '::notice::Packaging started'
-$version = '0.1.0'
+$version = '0.1.1'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $root
 $stage = Join-Path $root 'build/package'
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item 'build/Release/VoxGieLauncher.exe' $stage
+# Explorer must be able to extract the embedded application icon.
+Add-Type -AssemblyName System.Drawing
+$icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $stage 'VoxGieLauncher.exe'))
+if (!$icon) { throw 'Launcher executable is missing its application icon' }
+$icon.Dispose()
 Copy-Item 'README.md' $stage
 New-Item -ItemType Directory -Force "$stage/licenses" | Out-Null
 Copy-Item 'licenses/miniz.txt' "$stage/licenses/miniz.txt"

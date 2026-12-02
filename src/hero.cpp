@@ -28,9 +28,7 @@ void HeroBanner::paintEvent(QPaintEvent *) {
 }
 VoxelMark::VoxelMark(QWidget *parent) : QWidget(parent) { setFixedSize(40, 40); }
 void VoxelMark::paintEvent(QPaintEvent *) {
-    QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen); p.setBrush(QColor("#7af0c5"));
-    p.drawPolygon(QPolygonF{{20, 3}, {35, 11}, {20, 19}, {5, 11}});
-    p.setBrush(QColor("#3fcba0")); p.drawPolygon(QPolygonF{{5, 12}, {19, 20}, {19, 36}, {5, 28}});
-    p.setBrush(QColor("#219c83")); p.drawPolygon(QPolygonF{{21, 20}, {35, 12}, {35, 28}, {21, 36}});
+    QPainter p(this); p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QPixmap icon(":/art/launcher-icon.png");
+    p.drawPixmap(rect(), icon);
 }

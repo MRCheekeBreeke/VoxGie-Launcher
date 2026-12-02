@@ -46,6 +46,7 @@ private slots:
         ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
         QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.4", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
+        QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
         Window window(nullptr, false, temp.filePath("launcher"));
         auto *table = window.findChild<QTableWidget *>("releaseTable"); QVERIFY(table);
         auto *filter = window.findChild<QComboBox *>(); QVERIFY(filter);

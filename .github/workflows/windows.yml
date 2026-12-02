@@ -51,15 +51,15 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: |
-            build/VoxGie-Launcher-0.1.0-windows-x64.zip
-            build/VoxGie-Launcher-0.1.0-windows-x64.zip.sha256
+            build/VoxGie-Launcher-0.1.1-windows-x64.zip
+            build/VoxGie-Launcher-0.1.1-windows-x64.zip.sha256
           if-no-files-found: error
 
-  publish-initial-draft:
+  upload-matching-draft:
     # This is a one-time upload to an explicitly created draft for this exact
     # commit. It never creates or publishes a release and cannot replace assets.
     needs: build
-    if: github.event_name == 'push' && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
     runs-on: windows-2022
     permissions:
       contents: write
@@ -73,7 +73,7 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $json = gh release view 0.1.0 --json isDraft,targetCommitish,assets 2>$null
+          $json = gh release view 0.1.1 --json isDraft,targetCommitish,assets 2>$null
           if ($LASTEXITCODE -ne 0) { 'eligible=false' >> $env:GITHUB_OUTPUT; exit 0 }
           $release = $json | ConvertFrom-Json
           if (!$release.isDraft -or $release.targetCommitish -ne $env:EXPECTED_SHA -or @($release.assets).Count -ne 0) {
@@ -93,9 +93,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'package/VoxGie-Launcher-0.1.0-windows-x64.zip'
-          $sum = 'package/VoxGie-Launcher-0.1.0-windows-x64.zip.sha256'
+          $zip = 'package/VoxGie-Launcher-0.1.1-windows-x64.zip'
+          $sum = 'package/VoxGie-Launcher-0.1.1-windows-x64.zip.sha256'
           $expected = (Get-Content $sum -Raw).Trim().Split(' ')[0].ToLowerInvariant()
           if ($expected -ne (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()) { throw 'Artifact checksum mismatch' }
-          gh release upload 0.1.0 $zip $sum
+          gh release upload 0.1.1 $zip $sum
           if ($LASTEXITCODE -ne 0) { throw 'Draft asset upload failed' }
