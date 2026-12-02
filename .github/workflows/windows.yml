@@ -23,6 +23,21 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Smoke test actual game release (separate from offline tests)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api repos/MRCheekeBreeke/VoxGie/releases/tags/0.0.3a | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Game release API unavailable' }
+          $asset = @($release.assets | Where-Object { $_.name -eq 'VoxGie-0.0.3a-windows-x64.zip' })
+          if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing or ambiguous official ZIP/digest' }
+          New-Item -ItemType Directory -Force build/smoke | Out-Null
+          gh release download 0.0.3a -R MRCheekeBreeke/VoxGie -p VoxGie-0.0.3a-windows-x64.zip -D build/smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Game ZIP download failed' }
+          $digest = $asset[0].digest
+          & build/Release/real_game_smoke.exe build/smoke/VoxGie-0.0.3a-windows-x64.zip $digest "$($asset[0].size)"
+          if ($LASTEXITCODE -ne 0) { throw 'Real game smoke failed' }
       - name: Build experimental package and verify required files
         shell: pwsh
         run: ./scripts/package-windows.ps1
@@ -33,3 +48,48 @@ jobs:
             build/VoxGie-Launcher-0.1.0-windows-x64.zip
             build/VoxGie-Launcher-0.1.0-windows-x64.zip.sha256
           if-no-files-found: error
+
+  publish-initial-draft:
+    # This is a one-time upload to an explicitly created draft for this exact
+    # commit. It never creates or publishes a release and cannot replace assets.
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - name: Check for matching empty draft
+        id: draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $json = gh release view 0.1.0 --json isDraft,targetCommitish,assets 2>$null
+          if ($LASTEXITCODE -ne 0) { 'eligible=false' >> $env:GITHUB_OUTPUT; exit 0 }
+          $release = $json | ConvertFrom-Json
+          if (!$release.isDraft -or $release.targetCommitish -ne $env:EXPECTED_SHA -or @($release.assets).Count -ne 0) {
+            'eligible=false' >> $env:GITHUB_OUTPUT; exit 0
+          }
+          'eligible=true' >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.draft.outputs.eligible == 'true'
+        with:
+          name: VoxGie-Launcher-experimental-windows-x64
+          path: package
+      - name: Verify checksum and upload to matching draft
+        if: steps.draft.outputs.eligible == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'package/VoxGie-Launcher-0.1.0-windows-x64.zip'
+          $sum = 'package/VoxGie-Launcher-0.1.0-windows-x64.zip.sha256'
+          $expected = (Get-Content $sum -Raw).Trim().Split(' ')[0].ToLowerInvariant()
+          if ($expected -ne (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()) { throw 'Artifact checksum mismatch' }
+          gh release upload 0.1.0 $zip $sum
+          if ($LASTEXITCODE -ne 0) { throw 'Draft asset upload failed' }

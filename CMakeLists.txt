@@ -52,3 +52,7 @@ target_link_libraries(process_tests PRIVATE launcher_core Qt6::Test)
 target_compile_definitions(process_tests PRIVATE FAKE_GAME_PATH="$<TARGET_FILE:fake_game>")
 add_dependencies(process_tests fake_game)
 add_test(NAME process_tests COMMAND process_tests)
+# This helper is run explicitly against a real release by Windows CI; it is not
+# part of the network-free CTest suite and is never included in the package.
+add_executable(real_game_smoke tests/real_game_smoke.cpp)
+target_link_libraries(real_game_smoke PRIVATE launcher_core Qt6::Core)
