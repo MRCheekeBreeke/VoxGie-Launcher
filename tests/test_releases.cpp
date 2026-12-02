@@ -171,6 +171,20 @@ private slots:
         QVERIFY(d.start(r, dir.path(), &error)); QTRY_COMPARE(fail.size(), 6);
         QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 0);
     }
+    void launcherDownload() {
+        QTemporaryDir dir; QVERIFY(dir.isValid()); Release r; r.tag = "0.1.4";
+        Asset a; a.name = "VoxGie-Launcher-0.1.4-windows-x64.zip";
+        a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie-Launcher/releases/download/0.1.4/" + a.name);
+        a.size = 4; a.digest = "sha256:" + QCryptographicHash::hash("test", QCryptographicHash::Sha256).toHex(); r.assets = {a};
+        FakeManager m; Response redirect; redirect.status = 302; redirect.redirect = QUrl("https://objects.githubusercontent.com/blob?sig=redacted");
+        m.responses.enqueue(redirect); m.responses.enqueue({"test"}); Downloader d(&m); QString error;
+        QSignalSpy done(&d, &Downloader::completed), fail(&d, &Downloader::failed);
+        QVERIFY2(d.startLauncher(r, "MRCheekeBreeke/VoxGie-Launcher", dir.path(), &error), qPrintable(error));
+        QTRY_COMPARE(done.size(), 1); QVERIFY(done[0][0].toBool()); auto path = d.takeFile(); QVERIFY(QFile::remove(path));
+        m.responses.enqueue({"bad!"}); QVERIFY(d.startLauncher(r, "MRCheekeBreeke/VoxGie-Launcher", dir.path(), &error));
+        QTRY_COMPARE(fail.size(), 1); QVERIFY(d.takeFile().isEmpty());
+        r.assets[0].digest.clear(); QVERIFY(!d.startLauncher(r, "MRCheekeBreeke/VoxGie-Launcher", dir.path(), &error));
+    }
     void cancellationAndClose() {
         FakeManager m; m.responses.enqueue({"", 200, QNetworkReply::NoError, true});
         GithubClient c(&m); QSignalSpy fail(&c, &GithubClient::failed); c.refresh(); QVERIFY(c.busy()); c.cancel();
