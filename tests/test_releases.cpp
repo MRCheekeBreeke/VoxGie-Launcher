@@ -139,6 +139,16 @@ private slots:
         FakeManager m; m.responses.enqueue({"[]"}); GithubClient c(&m); c.setRepository("MRCheekeBreeke/VoxGie-Launcher");
         QSignalSpy done(&c, &GithubClient::completed); c.refresh(); QTRY_COMPARE(done.size(), 1);
         QVERIFY(m.urls[0].path().contains("VoxGie-Launcher"));
+        FakeManager latest; latest.responses.enqueue({QJsonDocument(release("0.1.2")).toJson(QJsonDocument::Compact)});
+        GithubClient latestClient(&latest); latestClient.setRepository("MRCheekeBreeke/VoxGie-Launcher"); latestClient.setLatestOnly(true);
+        QSignalSpy latestDone(&latestClient, &GithubClient::completed), latestFailed(&latestClient, &GithubClient::failed);
+        latestClient.refresh(); QTRY_COMPARE(latestDone.size(), 1); QCOMPARE(latestFailed.size(), 0);
+        QCOMPARE(latest.urls[0].path(), QString("/repos/MRCheekeBreeke/VoxGie-Launcher/releases/latest"));
+        const auto fetched = qvariant_cast<QVector<Release>>(latestDone[0][1]);
+        QCOMPARE(fetched.size(), 1); QCOMPARE(fetched[0].tag, QString("0.1.2"));
+        QVERIFY(latestStableLauncherUpdate(fetched, "0.1.1", &out, &error));
+        latest.responses.enqueue({"[]"}); latestClient.refresh(); QTRY_COMPARE(latestFailed.size(), 1);
+        latest.responses.enqueue({"{}", 404, QNetworkReply::ContentNotFoundError}); latestClient.refresh(); QTRY_COMPARE(latestFailed.size(), 2);
     }
     void download() {
         QTemporaryDir dir; QVERIFY(dir.isValid());

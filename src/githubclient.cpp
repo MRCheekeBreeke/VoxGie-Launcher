@@ -1,5 +1,6 @@
 #include "githubclient.h"
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QJsonParseError>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -18,6 +19,7 @@ GithubClient::~GithubClient() {
 void GithubClient::setRepository(const QString &repository) {
     if (!active_) repository_ = repository;
 }
+void GithubClient::setLatestOnly(bool latest) { if (!active_) latestOnly_ = latest; }
 void GithubClient::setTimeouts(int pageMs, int totalMs) {
     if (!active_ && pageMs > 0 && totalMs > 0) { pageTimeoutMs_ = pageMs; totalTimeoutMs_ = totalMs; }
 }
@@ -37,7 +39,8 @@ void GithubClient::requestPage() {
     if (!active_) return;
     emit progress(page_);
     if (!active_) return;
-    QUrl url(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=100&page=%2").arg(repository_).arg(page_));
+    QUrl url(latestOnly_ ? QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(repository_)
+                         : QStringLiteral("https://api.github.com/repos/%1/releases?per_page=100&page=%2").arg(repository_).arg(page_));
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", "VoxGie-Launcher/0.1 (release browser)");
     request.setRawHeader("Accept", "application/vnd.github+json");
@@ -80,8 +83,10 @@ void GithubClient::finishPage() {
     }
     QJsonParseError parseError;
     auto doc = QJsonDocument::fromJson(buffer_, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isArray()) { fail(QStringLiteral("GitHub вернул некорректный JSON")); return; }
-    auto page = doc.array();
+    if (parseError.error != QJsonParseError::NoError || (latestOnly_ ? !doc.isObject() : !doc.isArray())) {
+        fail(QStringLiteral("GitHub вернул некорректный JSON")); return;
+    }
+    auto page = latestOnly_ ? QJsonArray{doc.object()} : doc.array();
     if (page.size() > 100) { fail(QStringLiteral("Некорректный размер страницы GitHub")); return; }
     totalBytes_ += buffer_.size();
     for (const auto &v : page) pages_.append(v);

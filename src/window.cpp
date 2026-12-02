@@ -36,13 +36,13 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
     config_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("launcher.json")) {
     const auto defaultRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    QString configError; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError);
+    QString configError, theme = QStringLiteral("meadow"); configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme);
     if (!configOk_) dataRoot_ = defaultRoot;
     launcherDir_ = launcherDir.isEmpty() ? QCoreApplication::applicationDirPath() : launcherDir;
     setWindowTitle(QStringLiteral("VoxGie Launcher"));
     resize(1280, 850);
     setMinimumSize(600, 520);
-    setStyleSheet(launcherTheme());
+    setStyleSheet(launcherTheme(theme));
 
     auto label = [](const QString &text, const char *name) {
         auto *l = new QLabel(text); l->setObjectName(name); l->setWordWrap(true); return l;
@@ -80,8 +80,18 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     top->addLayout(heading); top->addStretch();
     networkBadge_ = label(QStringLiteral("КАТАЛОГ РЕЛИЗОВ"), "badge"); networkBadge_->setWordWrap(false); top->addWidget(networkBadge_, 0, Qt::AlignTop);
     layout->addLayout(top);
+    auto *themeRow = new QHBoxLayout;
+    themeRow->addWidget(label(QStringLiteral("ОФОРМЛЕНИЕ"), "eyebrow"));
+    auto *themeChoice = new QComboBox; themeChoice->setObjectName("themeChoice");
+    themeChoice->setAccessibleName(QStringLiteral("Тема оформления"));
+    themeChoice->addItem(QStringLiteral("Луга · день"), QStringLiteral("meadow"));
+    themeChoice->addItem(QStringLiteral("Закат"), QStringLiteral("dusk"));
+    themeChoice->addItem(QStringLiteral("Звёздная ночь"), QStringLiteral("night"));
+    themeChoice->setCurrentIndex(qMax(0, themeChoice->findData(theme)));
+    themeChoice->setEnabled(configOk_); themeRow->addWidget(themeChoice); themeRow->addStretch();
+    layout->addLayout(themeRow);
 
-    auto *hero = new HeroBanner; auto *heroLayout = new QVBoxLayout(hero); heroLayout->setContentsMargins(32, 28, 32, 27); heroLayout->setSpacing(6);
+    auto *hero = new HeroBanner; hero->setTheme(theme); auto *heroLayout = new QVBoxLayout(hero); heroLayout->setContentsMargins(32, 28, 32, 27); heroLayout->setSpacing(6);
     heroLayout->addWidget(label(QStringLiteral("VOXGIE  /  ТВОЯ ПЕСОЧНИЦА"), "heroEyebrow")); heroLayout->addSpacing(5);
     heroLayout->addWidget(label(QStringLiteral("Миры начинаются\nздесь."), "heroTitle"));
     heroLayout->addWidget(label(QStringLiteral("Выбирай версию и отправляйся исследовать."), "heroDescription")); heroLayout->addStretch();
@@ -97,7 +107,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     versionHeadText->addWidget(label(QStringLiteral("Версии игры"), "sectionTitle"));
     listCount_ = label(QStringLiteral("Пока ничего не выбрано"), "dim"); versionHeadText->addWidget(listCount_);
     versionsHead->addLayout(versionHeadText); versionsHead->addStretch();
-    filter_ = new QComboBox; filter_->addItems({QStringLiteral("Все каналы"), QStringLiteral("Стабильные"), QStringLiteral("Предварительные")});
+    filter_ = new QComboBox; filter_->setObjectName("releaseFilter"); filter_->addItems({QStringLiteral("Все каналы"), QStringLiteral("Стабильные"), QStringLiteral("Предварительные")});
     filter_->setAccessibleName(QStringLiteral("Фильтр канала релизов")); versionsHead->addWidget(filter_); versionsLayout->addLayout(versionsHead);
     table_ = new QTableWidget(0, 5); table_->setObjectName("releaseTable");
     table_->setHorizontalHeaderLabels({QStringLiteral("РЕЛИЗ"), QStringLiteral("ТЕГ"), QStringLiteral("ДАТА UTC"), QStringLiteral("КАНАЛ"), QStringLiteral("СТАТУС")});
@@ -144,6 +154,16 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     checkUpdate_ = new QPushButton(QStringLiteral("Проверить лаунчер")); checkUpdate_->setObjectName("quiet"); updates->addWidget(checkUpdate_); layout->addLayout(updates);
     scroll->setWidget(content); shell->addWidget(scroll, 1); setCentralWidget(central);
 
+    connect(themeChoice, &QComboBox::currentIndexChanged, this, [this, themeChoice, hero, defaultRoot](int index) {
+        const auto theme = themeChoice->itemData(index).toString(); QString error;
+        if (!config_.saveTheme(defaultRoot, theme, &error)) {
+            const QSignalBlocker block(themeChoice);
+            themeChoice->setCurrentIndex(themeChoice->findData(hero->theme()));
+            QMessageBox::warning(this, QStringLiteral("Оформление"), QStringLiteral("Не удалось сохранить тему: ") + error);
+            return;
+        }
+        hero->setTheme(theme); setStyleSheet(launcherTheme(theme));
+    });
     connect(install_, &QPushButton::clicked, this, &Window::installSelected);
     connect(play_, &QPushButton::clicked, this, &Window::playSelected);
     connect(chooseData_, &QPushButton::clicked, this, &Window::chooseDataRoot);
@@ -156,6 +176,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     connect(cancelInstall_, &QPushButton::clicked, this, [this] { if (downloader_.busy()) downloader_.cancel(); if (installCancel_) installCancel_->store(true); });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &Window::updateInstallControls);
     launcherClient_.setRepository(QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY));
+    launcherClient_.setLatestOnly(true);
     checkUpdate_->setEnabled(!QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY).isEmpty());
     connect(checkUpdate_, &QPushButton::clicked, this, [this] {
         checkUpdate_->setEnabled(false); updateStatus_->setText(QStringLiteral("Проверка релизов лаунчера…")); launcherClient_.refresh();

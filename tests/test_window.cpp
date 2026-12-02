@@ -1,6 +1,7 @@
 #include "window.h"
 #include "installstore.h"
 #include "cache.h"
+#include "hero.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
@@ -47,10 +48,21 @@ private slots:
         QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.4", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
         QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
+        QVERIFY2(!QImage(":/art/landscape-dusk.jpg").isNull(), "Dusk image cannot be decoded");
+        QVERIFY2(!QImage(":/art/landscape-night.jpg").isNull(), "Night image cannot be decoded");
         Window window(nullptr, false, temp.filePath("launcher"));
         auto *table = window.findChild<QTableWidget *>("releaseTable"); QVERIFY(table);
-        auto *filter = window.findChild<QComboBox *>(); QVERIFY(filter);
+        auto *filter = window.findChild<QComboBox *>("releaseFilter"); QVERIFY(filter);
         auto *selected = window.findChild<QLabel *>("selectedVersion"); QVERIFY(selected);
+        auto *themes = window.findChild<QComboBox *>("themeChoice"); QVERIFY(themes);
+        auto *hero = static_cast<HeroBanner *>(window.findChild<QWidget *>("heroBanner")); QVERIFY(hero);
+        QCOMPARE(themes->count(), 3); QCOMPARE(hero->theme(), QString("meadow"));
+        auto initialStyle = window.styleSheet(); themes->setCurrentIndex(1);
+        QCOMPARE(hero->theme(), QString("dusk")); QVERIFY(window.styleSheet() != initialStyle);
+        themes->setCurrentIndex(2); QCOMPARE(hero->theme(), QString("night"));
+        { Window restored(nullptr, false, temp.filePath("launcher"));
+          QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("night"));
+          QCOMPARE(static_cast<HeroBanner *>(restored.findChild<QWidget *>("heroBanner"))->theme(), QString("night")); }
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
         QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.4"));

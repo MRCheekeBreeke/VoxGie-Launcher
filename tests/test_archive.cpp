@@ -189,9 +189,13 @@ private slots:
     void config() {
         QTemporaryDir temp; QVERIFY(temp.isValid()); QString root, error;
         DataConfig config(temp.filePath("config/launcher.json")); auto fallback = temp.filePath("default");
-        QVERIFY(config.load(fallback, &root, &error)); QCOMPARE(root, fallback);
+        QString theme;
+        QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow"));
+        QVERIFY(config.saveTheme(fallback, "night", &error));
+        QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("night"));
+        QVERIFY(!config.saveTheme(fallback, "untrusted", &error));
         const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
-        QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error)); QCOMPARE(root, selected);
+        QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night"));
         const auto path = temp.filePath("config/launcher.json"); QVERIFY(writeBytes(path, "not-json"));
         QVERIFY(!config.load(fallback, &root, &error));
         QVERIFY(!config.save(selected, &error));

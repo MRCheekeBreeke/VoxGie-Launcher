@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      upload_release:
+        description: 'Upload to the existing empty 0.1.2 release for this exact commit'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -51,20 +56,20 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: |
-            build/VoxGie-Launcher-0.1.1-windows-x64.zip
-            build/VoxGie-Launcher-0.1.1-windows-x64.zip.sha256
+            build/VoxGie-Launcher-0.1.2-windows-x64.zip
+            build/VoxGie-Launcher-0.1.2-windows-x64.zip.sha256
           if-no-files-found: error
 
-  upload-matching-draft:
-    # This is a one-time upload to an explicitly created draft for this exact
-    # commit. It never creates or publishes a release and cannot replace assets.
+  upload-matching-release:
+    # Only explicit dispatch uploads to an existing empty release for this SHA.
+    # Never create a release or overwrite its assets.
     needs: build
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_release && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
     runs-on: windows-2022
     permissions:
       contents: write
     steps:
-      - name: Check for matching empty draft
+      - name: Check for matching empty release
         id: draft
         shell: pwsh
         env:
@@ -73,11 +78,11 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $json = gh release view 0.1.1 --json isDraft,targetCommitish,assets 2>$null
-          if ($LASTEXITCODE -ne 0) { 'eligible=false' >> $env:GITHUB_OUTPUT; exit 0 }
+          $json = gh release view 0.1.2 --json isDraft,targetCommitish,assets 2>$null
+          if ($LASTEXITCODE -ne 0) { throw 'Release not found' }
           $release = $json | ConvertFrom-Json
-          if (!$release.isDraft -or $release.targetCommitish -ne $env:EXPECTED_SHA -or @($release.assets).Count -ne 0) {
-            'eligible=false' >> $env:GITHUB_OUTPUT; exit 0
+          if ($release.isDraft -or $release.targetCommitish -ne $env:EXPECTED_SHA -or @($release.assets).Count -ne 0) {
+            throw 'Release is a draft, targets another commit, or already has assets'
           }
           'eligible=true' >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -85,7 +90,7 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: package
-      - name: Verify checksum and upload to matching draft
+      - name: Verify checksum and upload to matching release
         if: steps.draft.outputs.eligible == 'true'
         shell: pwsh
         env:
@@ -93,9 +98,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'package/VoxGie-Launcher-0.1.1-windows-x64.zip'
-          $sum = 'package/VoxGie-Launcher-0.1.1-windows-x64.zip.sha256'
+          $zip = 'package/VoxGie-Launcher-0.1.2-windows-x64.zip'
+          $sum = 'package/VoxGie-Launcher-0.1.2-windows-x64.zip.sha256'
           $expected = (Get-Content $sum -Raw).Trim().Split(' ')[0].ToLowerInvariant()
           if ($expected -ne (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()) { throw 'Artifact checksum mismatch' }
-          gh release upload 0.1.1 $zip $sum
-          if ($LASTEXITCODE -ne 0) { throw 'Draft asset upload failed' }
+          gh release upload 0.1.2 $zip $sum
+          if ($LASTEXITCODE -ne 0) { throw 'Release asset upload failed' }

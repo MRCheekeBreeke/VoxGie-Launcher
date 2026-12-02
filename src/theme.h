@@ -1,7 +1,8 @@
 #pragma once
 #include <QString>
-inline QString launcherTheme() {
-    return QString::fromUtf8(R"QSS(
+#include <QPair>
+inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
+    QString style = QString::fromUtf8(R"QSS(
         QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #0a1218; color: #edf6f3; }
         QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #e2eeeb; }
         QScrollArea { border: none; }
@@ -50,4 +51,23 @@ inline QString launcherTheme() {
         QProgressBar::chunk { background: #7ee8bc; border-radius: 4px; }
         QMessageBox { background: #101e24; }
     )QSS");
+    // Keep accessible foregrounds while shifting surfaces and accents to match each scene.
+    if (theme == QStringLiteral("dusk")) {
+        const QPair<const char *, const char *> colors[] = {
+            {"#0a1218", "#1c161c"}, {"#0d171c", "#21191e"}, {"#101e24", "#2c2024"},
+            {"#101d22", "#2a1f23"}, {"#73dcb7", "#edb182"}, {"#81eac0", "#e7b082"},
+            {"#93f3cd", "#f1c39d"}, {"#a4f6d3", "#f5cda9"}, {"#7ee8bc", "#e7ad7e"},
+            {"#94f2cd", "#ffd0a4"}, {"#91e9c7", "#f0bd94"}, {"#9ce5c9", "#f0bd94"}
+        };
+        for (const auto &c : colors) style.replace(QLatin1String(c.first), QLatin1String(c.second));
+    } else if (theme == QStringLiteral("night")) {
+        const QPair<const char *, const char *> colors[] = {
+            {"#0a1218", "#0b1222"}, {"#0d171c", "#10192b"}, {"#101e24", "#15223a"},
+            {"#101d22", "#142039"}, {"#73dcb7", "#91baf2"}, {"#81eac0", "#a2c6f7"},
+            {"#93f3cd", "#bdd7ff"}, {"#a4f6d3", "#cbe1ff"}, {"#7ee8bc", "#9ec2f2"},
+            {"#94f2cd", "#c5ddff"}, {"#91e9c7", "#bdd8ff"}, {"#9ce5c9", "#c4dcff"}
+        };
+        for (const auto &c : colors) style.replace(QLatin1String(c.first), QLatin1String(c.second));
+    }
+    return style;
 }

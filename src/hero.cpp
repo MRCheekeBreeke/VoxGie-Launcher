@@ -8,10 +8,16 @@ HeroBanner::HeroBanner(QWidget *parent) : QWidget(parent) {
     setMinimumHeight(240);
     setAttribute(Qt::WA_OpaquePaintEvent);
 }
+void HeroBanner::setTheme(const QString &theme) {
+    theme_ = theme == QStringLiteral("dusk") || theme == QStringLiteral("night") ? theme : QStringLiteral("meadow");
+    update();
+}
 void HeroBanner::paintEvent(QPaintEvent *) {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
     QPainterPath clip; clip.addRoundedRect(rect(), 18, 18); p.setClipPath(clip);
-    const QPixmap art(":/art/landscape.jpg");
+    const QString image = theme_ == QStringLiteral("dusk") ? QStringLiteral(":/art/landscape-dusk.jpg") :
+                          theme_ == QStringLiteral("night") ? QStringLiteral(":/art/landscape-night.jpg") : QStringLiteral(":/art/landscape.jpg");
+    const QPixmap art(image);
     if (!art.isNull()) {
         const auto scale = qMax(double(width()) / art.width(), double(height()) / art.height());
         const QSizeF drawn(art.width() * scale, art.height() * scale);

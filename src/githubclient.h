@@ -14,6 +14,9 @@ public:
     explicit GithubClient(QNetworkAccessManager *manager = nullptr, QObject *parent = nullptr);
     ~GithubClient() override;
     void setRepository(const QString &repository);
+    // The launcher updater uses GitHub's explicit Latest endpoint; the game
+    // catalogue retains its complete paginated releases list.
+    void setLatestOnly(bool latest);
     void refresh();
     void cancel();
     // Configure before refresh; useful for constrained networks and deterministic tests.
@@ -37,5 +40,6 @@ private:
     qsizetype totalBytes_ = 0;
     int pageTimeoutMs_ = 30000, totalTimeoutMs_ = 180000;
     bool active_ = false;
+    bool latestOnly_ = false;
     QString abortReason_;
 };
