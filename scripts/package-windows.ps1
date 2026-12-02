@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Write-Output '::notice::Packaging started'
-$version = '0.1.2'
+$version = '0.1.3'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $root
 $stage = Join-Path $root 'build/package'

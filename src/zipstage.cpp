@@ -60,7 +60,7 @@ bool validSegment(const QString &s) {
 }
 bool extractZipToNewStage(const QString &zipPath, const QString &stagePath,
                           QVector<ExtractedFile> *files, QString *error, const ExtractionLimits &limits,
-                          const std::atomic_bool *cancel, std::function<void(int, int)> progress) {
+                          const std::atomic_bool *cancel, std::function<void(int, int)> progress, ArchiveKind kind) {
     auto fail = [error](const QString &message) { if (error) *error = message; return false; };
     if (!files || limits.entries <= 0 || limits.archiveBytes <= 0 || limits.fileBytes <= 0 || limits.totalBytes <= 0)
         return fail(QStringLiteral("Некорректные параметры распаковки"));
@@ -102,6 +102,15 @@ bool extractZipToNewStage(const QString &zipPath, const QString &stagePath,
         if (name.compare(QStringLiteral(".launcher-manifest.json"), Qt::CaseInsensitive) == 0)
             return fail(QStringLiteral("Зарезервированное имя в ZIP"));
         const auto parts = name.split('/');
+        if (kind == ArchiveKind::Launcher) {
+            const auto top = parts.first().toCaseFolded();
+            if (top == QStringLiteral("versions") || top == QStringLiteral("worlds") || top == QStringLiteral("profiles") ||
+                top == QStringLiteral("backups") || top.startsWith(QStringLiteral(".launcher")))
+                return fail(QStringLiteral("Зарезервированный каталог в архиве лаунчера"));
+            if (!dir && (name.endsWith(".bat", Qt::CaseInsensitive) || name.endsWith(".cmd", Qt::CaseInsensitive) ||
+                         name.endsWith(".ps1", Qt::CaseInsensitive) || name.endsWith(".com", Qt::CaseInsensitive)))
+                return fail(QStringLiteral("Скрипты в архиве лаунчера запрещены"));
+        }
         QString current;
         for (int part = 0; part < parts.size(); ++part) {
             if (!validSegment(parts[part])) return fail(QStringLiteral("Небезопасное имя в ZIP"));
@@ -122,14 +131,19 @@ bool extractZipToNewStage(const QString &zipPath, const QString &stagePath,
                 return fail(QStringLiteral("Распакованный ZIP превышает ограничение размера"));
             total += qint64(st.m_uncomp_size);
             if (name.endsWith(".exe", Qt::CaseInsensitive)) {
-                if (name == "voxgie_game.exe") hasGame = true;
-                else if (name != "voxgie_server.exe" && name != "voxgie_client.exe" && name != "voxgie_viewer.exe")
-                    return fail(QStringLiteral("Неожиданный исполняемый файл в ZIP"));
+                if (kind == ArchiveKind::Launcher) {
+                    if (name == "VoxGieLauncher.exe") hasGame = true;
+                    else return fail(QStringLiteral("Неожиданный исполняемый файл в ZIP лаунчера"));
+                } else {
+                    if (name == "voxgie_game.exe") hasGame = true;
+                    else if (name != "voxgie_server.exe" && name != "voxgie_client.exe" && name != "voxgie_viewer.exe")
+                        return fail(QStringLiteral("Неожиданный исполняемый файл в ZIP"));
+                }
             }
         }
         entries.push_back({name, i, dir, qint64(st.m_uncomp_size)});
     }
-    if (!hasGame) return fail(QStringLiteral("В ZIP отсутствует voxgie_game.exe"));
+    if (!hasGame) return fail(kind == ArchiveKind::Game ? QStringLiteral("В ZIP отсутствует voxgie_game.exe") : QStringLiteral("В ZIP отсутствует VoxGieLauncher.exe"));
     const QFileInfo stageInfo(stagePath);
     const auto stage = QDir::cleanPath(stageInfo.absoluteFilePath());
     const auto parent = stageInfo.absolutePath();

@@ -3,6 +3,7 @@
 #include "installstore.h"
 #include "dataconfig.h"
 #include "worldbackup.h"
+#include "selfupdate.h"
 #include <QLockFile>
 #include <miniz.h>
 #include <QCryptographicHash>
@@ -159,6 +160,40 @@ private slots:
         lease.reset(); QVERIFY2(store.removeVersion(r.tag, &error), qPrintable(error));
         QFile saved(world); QVERIFY(saved.open(QIODevice::ReadOnly)); QCOMPARE(saved.readAll(), QByteArray("saved world"));
         QVERIFY(store.verify(second.tag, &actual, &error)); QVERIFY(!store.verify(r.tag, &actual, &error));
+    }
+    void launcherUpdate() {
+        QTemporaryDir temp; QVERIFY(temp.isValid()); QString error;
+        QByteArray exe(256, '\0'); exe[0] = 'M'; exe[1] = 'Z'; exe[60] = char(128);
+        exe[128] = 'P'; exe[129] = 'E'; exe[132] = char(0x64); exe[133] = char(0x86);
+        const auto data = makeZip({{"VoxGieLauncher.exe", exe}, {"Qt6Core.dll", "core"}, {"platforms/qwindows.dll", "plugin"}});
+        const auto zip = temp.filePath("launcher.zip"); QVERIFY(writeBytes(zip, data));
+        Release r; r.tag = "0.1.4"; Asset a; a.name = "VoxGie-Launcher-0.1.4-windows-x64.zip";
+        a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie-Launcher/releases/download/0.1.4/VoxGie-Launcher-0.1.4-windows-x64.zip");
+        a.size = data.size(); a.digest = "sha256:" + QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex(); r.assets = {a};
+        Asset found; QVERIFY2(selectLauncherAsset(r, "MRCheekeBreeke/VoxGie-Launcher", &found, &error), qPrintable(error));
+        auto bad = r; bad.assets[0].digest.clear(); QVERIFY(!selectLauncherAsset(bad, "MRCheekeBreeke/VoxGie-Launcher", &found, &error));
+        bad = r; bad.assets[0].url = QUrl("https://evil.example/launcher.zip"); QVERIFY(!selectLauncherAsset(bad, "MRCheekeBreeke/VoxGie-Launcher", &found, &error));
+        const auto root = temp.filePath("launcher"); QVERIFY(QDir().mkpath(root));
+        const auto game = QDir(root).filePath("versions/keep"); QVERIFY(QDir().mkpath(game)); QVERIFY(writeBytes(QDir(game).filePath("save"), "untouched"));
+        QVERIFY2(SelfUpdate::install(root, r, zip, &error), qPrintable(error));
+        const auto current = SelfUpdate::currentExecutable(root, &error); QVERIFY2(!current.isEmpty(), qPrintable(error));
+        QCOMPARE(SelfUpdate::rootForExecutable(QFileInfo(current).absolutePath()), root);
+        QVERIFY(QFileInfo::exists(QDir(game).filePath("save")));
+        bad = r; bad.tag = "0.1.5"; bad.assets[0].name = "VoxGie-Launcher-0.1.5-windows-x64.zip";
+        bad.assets[0].url = QUrl("https://github.com/MRCheekeBreeke/VoxGie-Launcher/releases/download/0.1.5/VoxGie-Launcher-0.1.5-windows-x64.zip");
+        bad.assets[0].digest = "sha256:" + QString(64, '0');
+        QVERIFY(!SelfUpdate::install(root, bad, zip, &error)); QCOMPARE(SelfUpdate::currentExecutable(root, &error), current);
+        bad.assets[0].digest = a.digest;
+        QVERIFY2(SelfUpdate::install(root, bad, zip, &error), qPrintable(error));
+        const auto newer = SelfUpdate::currentExecutable(root, &error); QVERIFY(!newer.isEmpty()); QVERIFY(newer != current);
+        QVERIFY2(SelfUpdate::rollback(root, newer, &error), qPrintable(error)); QCOMPARE(SelfUpdate::currentExecutable(root, &error), current);
+        QVERIFY(writeBytes(QDir(QFileInfo(current).absolutePath()).filePath("Qt6Core.dll"), "damaged"));
+        QVERIFY(SelfUpdate::currentExecutable(root, &error).isEmpty()); QVERIFY(!error.isEmpty());
+        QVERIFY(QFileInfo::exists(QDir(game).filePath("save")));
+        QVector<ExtractedFile> files; const auto evil = makeZip({{"VoxGieLauncher.exe", exe}, {"versions/erase.txt", "x"}});
+        QVERIFY(writeBytes(temp.filePath("evil.zip"), evil));
+        QVERIFY(!extractZipToNewStage(temp.filePath("evil.zip"), temp.filePath("evil-stage"), &files, &error, {}, nullptr, {}, ArchiveKind::Launcher));
+        QVERIFY(!QFileInfo::exists(temp.filePath("evil-stage")));
     }
     void backup() {
         QTemporaryDir temp; const auto world = temp.filePath("world"), backups = temp.filePath("backups");

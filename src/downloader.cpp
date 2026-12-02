@@ -10,7 +10,7 @@ namespace {
 bool allowedRedirect(const QUrl &u) {
     const auto host = u.host().toLower();
     return u.isValid() && u.scheme() == "https" && u.userInfo().isEmpty() && u.port() == -1 && !u.hasFragment() &&
-        (host == "github.com" || host == "release-assets.githubusercontent.com");
+        (host == "github.com" || host == "release-assets.githubusercontent.com" || host == "objects.githubusercontent.com");
 }
 }
 Downloader::Downloader(QNetworkAccessManager *manager, QObject *parent) : QObject(parent), manager_(manager ? manager : new QNetworkAccessManager(this)) {
@@ -25,9 +25,17 @@ void Downloader::setTimeouts(int idleMs, int totalMs) {
     if (!active_ && idleMs > 0 && totalMs > 0) { idleMs_ = idleMs; totalMs_ = totalMs; }
 }
 bool Downloader::start(const Release &r, const QString &dir, QString *error) {
-    if (active_) { if (error) *error = QStringLiteral("Загрузка уже выполняется"); return false; }
     Asset a;
     if (!selectWindowsAsset(r, &a, error)) return false;
+    return startAsset(a, dir, error);
+}
+bool Downloader::startLauncher(const Release &r, const QString &repository, const QString &dir, QString *error) {
+    Asset a;
+    if (!selectLauncherAsset(r, repository, &a, error)) return false;
+    return startAsset(a, dir, error);
+}
+bool Downloader::startAsset(const Asset &a, const QString &dir, QString *error) {
+    if (active_) { if (error) *error = QStringLiteral("Загрузка уже выполняется"); return false; }
     if (!QDir(dir).exists()) { if (error) *error = QStringLiteral("Временный каталог недоступен"); return false; }
     delete file_; file_ = new QTemporaryFile(QDir(dir).filePath("voxgie-download-XXXXXX.zip"), this);
     if (!file_->open()) { if (error) *error = QStringLiteral("Не удалось создать временный файл"); delete file_; file_ = nullptr; return false; }

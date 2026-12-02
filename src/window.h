@@ -31,9 +31,11 @@ private:
     void removeSelected();
     void backupSelected();
     void useCache(const QString &reason);
+    void tryApplyLauncherUpdate();
     GithubClient client_;
     GithubClient launcherClient_;
     Downloader downloader_;
+    Downloader launcherDownloader_;
     GameProcess game_;
     ReleaseCache cache_;
     DataConfig config_;
@@ -63,6 +65,10 @@ private:
     QString launcherDir_;
     bool configOk_ = true;
     Release installing_;
+    Release launcherUpdate_;
+    bool launcherUpdateInstalling_ = false;
+    bool launcherUpdatePending_ = false;
+    bool launcherApplyQueued_ = false;
     std::shared_ptr<std::atomic_bool> installCancel_;
     bool extracting_ = false;
     bool verifying_ = false;

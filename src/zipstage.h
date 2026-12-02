@@ -5,6 +5,7 @@
 #include <functional>
 
 struct ExtractedFile { QString path; QByteArray sha256; qint64 size; };
+enum class ArchiveKind { Game, Launcher };
 struct ExtractionLimits {
     int entries = 10000;
     qint64 archiveBytes = 512LL * 1024 * 1024;
@@ -18,4 +19,5 @@ bool extractZipToNewStage(const QString &zipPath, const QString &stagePath,
                           QVector<ExtractedFile> *files, QString *error,
                           const ExtractionLimits &limits = {},
                           const std::atomic_bool *cancel = nullptr,
-                          std::function<void(int, int)> progress = {});
+                          std::function<void(int, int)> progress = {},
+                          ArchiveKind kind = ArchiveKind::Game);
