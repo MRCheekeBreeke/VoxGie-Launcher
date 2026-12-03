@@ -56,7 +56,7 @@ private slots:
         QVERIFY(local(portable, "0.0.3a", true));
         QVERIFY(local(legacy, "0.0.2", false));
         ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
-        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.4", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
+        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.5", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
         QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-dusk.jpg").isNull(), "Dusk image cannot be decoded");
@@ -97,7 +97,7 @@ private slots:
           QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("cave")); }
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
-        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.4"));
+        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.5"));
         filter->setCurrentIndex(1); QCOMPARE(table->rowCount(), 2); QVERIFY(!tags().contains("0.0.1"));
         filter->setCurrentIndex(2); QCOMPARE(tags(), QStringList{"0.0.3a"}); QCOMPARE(selected->text(), QString("0.0.3a"));
         filter->setCurrentIndex(3); QCOMPARE(table->rowCount(), 2); QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a"));
@@ -105,7 +105,7 @@ private slots:
         search->setText("0.0.3A"); QCOMPARE(tags(), QStringList{"0.0.3a"});
         search->setText("does not exist"); QCOMPARE(table->rowCount(), 0); QCOMPARE(selected->text(), QString::fromUtf8("—"));
         search->clear(); QCOMPARE(table->rowCount(), 2);
-        filter->setCurrentIndex(0); search->setText("0.0.4"); QCOMPARE(tags(), QStringList{"0.0.4"});
+        filter->setCurrentIndex(0); search->setText("0.0.5"); QCOMPARE(tags(), QStringList{"0.0.5"});
         QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверен")));
         search->clear(); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
         QVERIFY(window.findChild<QWidget *>("sidebar")->isHidden());

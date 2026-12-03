@@ -71,3 +71,7 @@ bool parseReleases(const QJsonArray &input, QVector<Release> *output, QString *e
 }
 
 bool isVisibleGameRelease(const QString &tag) { return tag != QStringLiteral("0.0.1"); }
+
+bool isSupportedGameTag(const QString &tag) {
+    return tag == "0.0.2" || tag == "0.0.3" || tag == "0.0.3a" || tag == "0.0.4" || tag == "0.0.4a";
+}

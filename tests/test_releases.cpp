@@ -74,6 +74,8 @@ private slots:
         QVERIFY(isVisibleGameRelease("0.0.10"));
         QVERIFY(isVisibleGameRelease("0.0.1a"));
         QVERIFY(isVisibleGameRelease("0.0.2"));
+        for (const auto &tag : {QString("0.0.2"), QString("0.0.3"), QString("0.0.3a"), QString("0.0.4"), QString("0.0.4a")}) QVERIFY(isSupportedGameTag(tag));
+        QVERIFY(!isSupportedGameTag("0.0.1")); QVERIFY(!isSupportedGameTag("0.0.5"));
     }
     void parsing() {
         QJsonArray a{release("0.0.3a", true), release("1.0", false, "2025-01-01T00:00:00Z")};

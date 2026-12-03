@@ -33,16 +33,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $release = gh api repos/MRCheekeBreeke/VoxGie/releases/tags/0.0.3a | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Game release API unavailable' }
-          $asset = @($release.assets | Where-Object { $_.name -eq 'VoxGie-0.0.3a-windows-x64.zip' })
-          if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing or ambiguous official ZIP/digest' }
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force build/smoke | Out-Null
-          gh release download 0.0.3a -R MRCheekeBreeke/VoxGie -p VoxGie-0.0.3a-windows-x64.zip -D build/smoke
-          if ($LASTEXITCODE -ne 0) { throw 'Game ZIP download failed' }
-          $digest = $asset[0].digest
-          & build/Release/real_game_smoke.exe build/smoke/VoxGie-0.0.3a-windows-x64.zip $digest "$($asset[0].size)"
-          if ($LASTEXITCODE -ne 0) { throw 'Real game smoke failed' }
+          foreach ($tag in @('0.0.3a', '0.0.4', '0.0.4a')) {
+            $name = "VoxGie-$tag-windows-x64.zip"
+            $release = gh api "repos/MRCheekeBreeke/VoxGie/releases/tags/$tag" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "Game release API unavailable for $tag" }
+            $asset = @($release.assets | Where-Object { $_.name -eq $name })
+            if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing official ZIP/digest for $tag" }
+            gh release download $tag -R MRCheekeBreeke/VoxGie -p $name -D build/smoke
+            if ($LASTEXITCODE -ne 0) { throw "Game ZIP download failed for $tag" }
+            & build/Release/real_game_smoke.exe "build/smoke/$name" $asset[0].digest "$($asset[0].size)" $tag
+            if ($LASTEXITCODE -ne 0) { throw "Real game smoke failed for $tag" }
+          }
       - name: Build experimental package and verify required files
         shell: pwsh
         run: |

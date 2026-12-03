@@ -417,7 +417,7 @@ void Window::updateInstallControls() {
     const bool installed = !tag.isEmpty() && (path.exists() || path.isSymLink());
     bool online = false; for (const auto &r : releases_) if (r.tag == tag) { online = true; break; }
     const bool legacy = installed && chosen.versionPath(tag) != InstallStore::portable(launcherDir_).versionPath(tag);
-    const bool supported = tag == "0.0.2" || tag == "0.0.3" || tag == "0.0.3a";
+    const bool supported = isSupportedGameTag(tag);
     selectedVersion_->setText(tag.isEmpty() ? QStringLiteral("—") : tag);
     selectedStatus_->setText(tag.isEmpty() ? QStringLiteral("Выберите версию в списке") :
         !supported ? (installed ? QStringLiteral("Установлена · запуск этой версии ещё не проверен") : QStringLiteral("Не установлена · запуск этой версии ещё не проверен")) :
@@ -477,8 +477,8 @@ void Window::playSelected() {
     auto *item = table_->item(table_->currentRow(), 1);
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const QString tag = item->text();
-    if (tag != "0.0.2" && tag != "0.0.3" && tag != "0.0.3a") {
-        QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Аргументы мира подтверждены по исходникам только для 0.0.2, 0.0.3 и 0.0.3a. Запуск других версий пока не поддерживается.")); return;
+    if (!isSupportedGameTag(tag)) {
+        QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Аргументы мира подтверждены по исходникам для 0.0.2, 0.0.3, 0.0.3a, 0.0.4 и 0.0.4a. Запуск других версий пока не поддерживается.")); return;
     }
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
     const auto world = QDir(dataRoot_).absoluteFilePath("worlds/" + id + "/default");
@@ -534,7 +534,7 @@ void Window::backupSelected() {
     auto *item = table_->item(table_->currentRow(), 1);
     if (!item || downloader_.busy() || extracting_ || verifying_ || backing_ || game_.busy()) return;
     const auto tag = item->text();
-    if (tag != "0.0.2" && tag != "0.0.3" && tag != "0.0.3a") {
+    if (!isSupportedGameTag(tag)) {
         QMessageBox::warning(this, QStringLiteral("Резервная копия"), QStringLiteral("Формат блокировки этой версии не подтверждён.")); return;
     }
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());

@@ -16,15 +16,15 @@ int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     QTextStream err(stderr);
     const auto args = app.arguments();
-    if (args.size() != 4) { err << "Usage: real_game_smoke <zip> <sha256:digest> <size>\n"; return 1; }
+    if (args.size() != 5 || !isSupportedGameTag(args[4])) { err << "Usage: real_game_smoke <zip> <sha256:digest> <size> <checked-tag>\n"; return 1; }
     bool validSize = false; const auto size = args[3].toLongLong(&validSize);
     if (!validSize) { err << "Invalid size\n"; return 1; }
     QTemporaryDir temp(QDir::temp().filePath("VoxGie Smoke XXXXXX"));
     if (!temp.isValid()) { err << "Cannot create temporary directory\n"; return 1; }
-    Release r; r.tag = "0.0.3a"; r.name = "VoxGie 0.0.3a"; r.prerelease = true;
+    Release r; r.tag = args[4]; r.name = "VoxGie " + r.tag; r.prerelease = true;
     r.published = QDateTime::currentDateTimeUtc();
-    Asset a; a.name = "VoxGie-0.0.3a-windows-x64.zip"; a.size = size; a.digest = args[2];
-    a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/0.0.3a/VoxGie-0.0.3a-windows-x64.zip");
+    Asset a; a.name = "VoxGie-" + r.tag + "-windows-x64.zip"; a.size = size; a.digest = args[2];
+    a.url = QUrl("https://github.com/MRCheekeBreeke/VoxGie/releases/download/" + r.tag + "/" + a.name);
     r.assets = {a}; auto store = InstallStore::portable(temp.filePath("launcher")); QString error;
     if (a.digest.isEmpty() || !store.install(r, QFileInfo(args[1]).absoluteFilePath(), &error)) { err << "Installation failed: " << error << '\n'; return 2; }
     auto lease = store.acquireVerified(r.tag, &error);

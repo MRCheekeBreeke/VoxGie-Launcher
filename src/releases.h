@@ -24,3 +24,6 @@ bool parseReleases(const QJsonArray &input, QVector<Release> *output, QString *e
 
 // Retired releases remain in the cache but are not offered in the UI.
 bool isVisibleGameRelease(const QString &tag);
+
+// Only versions whose explicit world/settings and world lock have been checked.
+bool isSupportedGameTag(const QString &tag);
