@@ -5,17 +5,19 @@
 
 HeroBanner::HeroBanner(QWidget *parent) : QWidget(parent) {
     setObjectName("heroBanner");
-    setMinimumHeight(240);
+    setMinimumHeight(250);
     setAttribute(Qt::WA_OpaquePaintEvent);
 }
 void HeroBanner::setTheme(const QString &theme) {
-    theme_ = theme == QStringLiteral("dusk") || theme == QStringLiteral("night") ? theme : QStringLiteral("meadow");
+    theme_ = theme == QStringLiteral("dusk") || theme == QStringLiteral("night") || theme == QStringLiteral("winter") || theme == QStringLiteral("cave") ? theme : QStringLiteral("meadow");
     update();
 }
 void HeroBanner::paintEvent(QPaintEvent *) {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
     QPainterPath clip; clip.addRoundedRect(rect(), 18, 18); p.setClipPath(clip);
-    const QString image = theme_ == QStringLiteral("dusk") ? QStringLiteral(":/art/landscape-dusk.jpg") :
+    const QString image = theme_ == QStringLiteral("winter") ? QStringLiteral(":/art/landscape-winter.jpg") :
+                          theme_ == QStringLiteral("cave") ? QStringLiteral(":/art/landscape-cave.jpg") :
+                          theme_ == QStringLiteral("dusk") ? QStringLiteral(":/art/landscape-dusk.jpg") :
                           theme_ == QStringLiteral("night") ? QStringLiteral(":/art/landscape-night.jpg") : QStringLiteral(":/art/landscape.jpg");
     const QPixmap art(image);
     if (!art.isNull()) {

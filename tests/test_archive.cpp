@@ -231,6 +231,10 @@ private slots:
         QVERIFY(config.saveTheme(fallback, "night", &error));
         QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("night"));
         QVERIFY(!config.saveTheme(fallback, "untrusted", &error));
+        for (const QString &next : {QString("winter"), QString("cave"), QString("night")}) {
+            QVERIFY(config.saveTheme(fallback, next, &error));
+            QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(theme, next);
+        }
         const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
         QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night")); QCOMPARE(seenNotes, QString("0.1.4"));
         const auto path = temp.filePath("config/launcher.json");

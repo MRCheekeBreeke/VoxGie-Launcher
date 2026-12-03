@@ -1,8 +1,10 @@
 <RCC>
   <qresource prefix="/art">
-    <file alias="landscape.jpg">voxel-landscape.jpg</file>
-    <file alias="landscape-dusk.jpg">landscape-dusk.jpg</file>
-    <file alias="landscape-night.jpg">landscape-night.jpg</file>
+    <file alias="landscape.jpg">landscape-meadow-v2.jpg</file>
+    <file alias="landscape-dusk.jpg">landscape-dusk-v2.jpg</file>
+    <file alias="landscape-night.jpg">landscape-night-v2.jpg</file>
+    <file alias="landscape-winter.jpg">landscape-winter-v2.jpg</file>
+    <file alias="landscape-cave.jpg">landscape-cave-v2.jpg</file>
     <file alias="launcher-icon.png">launcher-icon.png</file>
   </qresource>
 </RCC>

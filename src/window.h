@@ -8,6 +8,7 @@
 #include <atomic>
 #include <QMainWindow>
 class QComboBox;
+class QLineEdit;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -41,6 +42,7 @@ private:
     DataConfig config_;
     QVector<Release> releases_;
     QComboBox *filter_;
+    QLineEdit *search_;
     QTableWidget *table_;
     QLabel *status_;
     QLabel *selectedVersion_;
