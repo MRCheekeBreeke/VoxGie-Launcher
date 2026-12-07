@@ -66,3 +66,5 @@ Windows CI выполняет сборку, тесты, отдельный smoke
 Сетевой [Windows smoke-test 0.1.8 → 0.1.9](https://github.com/MRCheekeBreeke/VoxGie-Launcher/actions/runs/47869121814) проверил появление запроса, отказ от обновления, затем согласие и переход между опубликованными пакетами с сохранением тестовых игры, мира и конфигурации.
 
 Проверка сетевого обновления опубликованной версии 0.1.9 → 0.1.10 на Windows, включая отказ, согласие и сохранность тестовых данных: [CI #47884975593](https://github.com/MRCheekeBreeke/VoxGie-Launcher/actions/runs/47884975593).
+
+Windows CI [#47910067179](https://github.com/MRCheekeBreeke/VoxGie-Launcher/actions/runs/47910067179) проверил пути с кириллицей в официальной 0.0.3a и тестовой headless-сборке 0.0.7, меню и сохранность данных. Реальное обновление 0.1.10 → 0.1.12 с проверкой отказа и согласия прошло в [CI #47911726268](https://github.com/MRCheekeBreeke/VoxGie-Launcher/actions/runs/47911726268). Интерактивный Windows GPU и сетевые файловые системы не проверены.
