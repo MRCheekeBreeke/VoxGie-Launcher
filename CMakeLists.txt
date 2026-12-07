@@ -67,6 +67,8 @@ add_dependencies(process_tests fake_game)
 add_test(NAME process_tests COMMAND process_tests)
 # This helper is run explicitly against a real release by Windows CI; it is not
 # part of the network-free CTest suite and is never included in the package.
+add_executable(game_unicode_smoke tests/game_unicode_smoke.cpp)
+target_link_libraries(game_unicode_smoke PRIVATE launcher_core Qt6::Core)
 add_executable(real_game_smoke tests/real_game_smoke.cpp)
 target_link_libraries(real_game_smoke PRIVATE launcher_core Qt6::Core)
 

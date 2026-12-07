@@ -93,6 +93,25 @@ jobs:
               throw "Real game smoke failed for $tag ($exit)"
             }
           }
+      - name: Fetch pinned VoxGie 0.0.7 source for headless path test
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MRCheekeBreeke/VoxGie
+          ref: 2390f6dcbc0180319cbe409f916d5e5218d4b8f0
+          path: game-source
+      - name: Build and test 0.0.7 world menu with Unicode data paths
+        shell: pwsh
+        run: |
+          cmake -S game-source -B game-build -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          if ($LASTEXITCODE -ne 0) { throw 'Game fixture configure failed' }
+          cmake --build game-build --config Release --target voxgie_headless_test_game --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw 'Game fixture build failed' }
+          $result = & build/Release/game_unicode_smoke.exe (Resolve-Path game-build/Release/voxgie_headless_test_game.exe).Path 2>&1 | Out-String
+          $code = $LASTEXITCODE; Write-Output $result
+          if ($code -ne 0) {
+            Write-Output "::error title=Unicode game smoke::$($result -replace '[\r\n]+',' ')"
+            throw "Unicode game smoke failed ($code)"
+          }
       - name: Build experimental package and verify required files
         shell: pwsh
         run: |
