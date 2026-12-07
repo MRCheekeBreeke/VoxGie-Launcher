@@ -414,14 +414,14 @@ void Window::offerLauncherUpdate(const Release &available) {
             .arg(available.tag, QStringLiteral(VOXGIE_LAUNCHER_VERSION)), QMessageBox::Yes | QMessageBox::No, this);
     prompt->setObjectName("launcherUpdatePrompt"); prompt->setTextFormat(Qt::PlainText);
     prompt->setDefaultButton(QMessageBox::Yes); prompt->setAttribute(Qt::WA_DeleteOnClose);
-    auto *check = new QCheckBox(QStringLiteral("Не предлагать эту версию снова"), prompt); check->setObjectName("dontShowAgain"); check->setEnabled(configOk_); prompt->setCheckBox(check);
+    auto *check = new QCheckBox(QStringLiteral("Не показывать снова для этой версии"), prompt); check->setObjectName("dontShowAgain"); check->setEnabled(configOk_); prompt->setCheckBox(check);
     connect(prompt, &QMessageBox::finished, this, [this, available, check, key](int answer) {
+        if (check->isChecked() && !hiddenPrompts_.contains(key)) {
+            auto hidden = hiddenPrompts_; hidden.append(key); QString error;
+            if (config_.saveHiddenPrompts(dataRoot_, hidden, &error)) hiddenPrompts_ = hidden;
+            else QMessageBox::warning(this, QStringLiteral("Предупреждения"), QStringLiteral("Не удалось сохранить настройку: ") + error);
+        }
         if (answer != QMessageBox::Yes) {
-            if (check->isChecked() && !hiddenPrompts_.contains(key)) {
-                auto hidden = hiddenPrompts_; hidden.append(key); QString error;
-                if (config_.saveHiddenPrompts(dataRoot_, hidden, &error)) hiddenPrompts_ = hidden;
-                else QMessageBox::warning(this, QStringLiteral("Предупреждения"), QStringLiteral("Не удалось сохранить настройку: ") + error);
-            }
             checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление %1 отложено. Можно проверить снова в настройках.").arg(available.tag)); return;
         }
         Asset asset; QString error;
@@ -621,8 +621,8 @@ void Window::removeSelected() {
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const auto tag = item->text();
     const auto store = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
-    if (QMessageBox::warning(this, QStringLiteral("Удалить версию"),
-        QStringLiteral("Удалить игровые файлы версии %1?\n%2\n\nМиры, настройки и другие установки останутся без изменений.").arg(tag, QDir::toNativeSeparators(store.versionPath(tag))), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    if (!confirmOptional(QStringLiteral("remove-version"), QStringLiteral("Удалить версию"),
+        QStringLiteral("Удалить игровые файлы версии %1?\n%2\n\nМиры, настройки и другие установки останутся без изменений. Если скрыть это подтверждение, следующие версии будут удаляться сразу после нажатия кнопки.").arg(tag, QDir::toNativeSeparators(store.versionPath(tag))))) return;
     verifying_ = true; updateInstallControls(); status_->setText(QStringLiteral("Удаление игровых файлов…"));
     auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {

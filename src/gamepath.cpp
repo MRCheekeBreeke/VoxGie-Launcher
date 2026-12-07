@@ -21,16 +21,35 @@ GamePaths::~GamePaths() {
 bool GamePaths::mapDirectory(const QString &path, QString *alias, QString *error) {
     // Only map a canonical, existing directory. Never replace an existing drive.
     const auto canonical = QFileInfo(path).canonicalFilePath();
-    if (canonical.isEmpty() || !QFileInfo(canonical).isDir() || canonical.startsWith("//")) {
-        if (error) *error = QStringLiteral("Не удалось создать временный путь к каталогу данных. Для сетевых путей выберите локальную папку."); return false;
+    if (canonical.isEmpty() || !QFileInfo(canonical).isDir()) {
+        if (error) *error = QStringLiteral("Не удалось создать временный путь к каталогу данных."); return false;
     }
-    const auto target = QStringLiteral("\\??\\") + QDir::toNativeSeparators(canonical);
+    const auto target = canonical.startsWith("//")
+        ? QStringLiteral("\\??\\UNC\\") + QDir::toNativeSeparators(canonical.mid(2))
+        : QStringLiteral("\\??\\") + QDir::toNativeSeparators(canonical);
+    // Serialize reservations by cooperating launchers; a crashed owner is safe to recover.
+    struct ReservationMutex {
+        HANDLE h = CreateMutexW(nullptr, FALSE, L"Local\\VoxGieLauncherDriveMappings-v1");
+        bool locked = false;
+        ~ReservationMutex() { if (locked) ReleaseMutex(h); if (h) CloseHandle(h); }
+    } mutex;
+    if (!mutex.h) { if (error) *error = QStringLiteral("Не удалось занять временный путь к данным."); return false; }
+    const auto waited = WaitForSingleObject(mutex.h, 10000);
+    mutex.locked = waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED;
+    if (!mutex.locked) { if (error) *error = QStringLiteral("Не удалось занять временный путь к данным."); return false; }
     for (QChar letter = 'Z'; letter >= 'D'; letter = QChar(letter.unicode() - 1)) {
         const QString device = QString(letter) + QLatin1Char(':');
         std::array<wchar_t, 32768> buffer{};
         if (QueryDosDeviceW(reinterpret_cast<LPCWSTR>(device.utf16()), buffer.data(), DWORD(buffer.size())) || GetLastError() != ERROR_FILE_NOT_FOUND) continue;
         if (!DefineDosDeviceW(DDD_RAW_TARGET_PATH | DDD_NO_BROADCAST_SYSTEM, reinterpret_cast<LPCWSTR>(device.utf16()), reinterpret_cast<LPCWSTR>(target.utf16()))) continue;
         mappings_.push_back({device, target});
+        buffer.fill(0);
+        const auto count = QueryDosDeviceW(reinterpret_cast<LPCWSTR>(device.utf16()), buffer.data(), DWORD(buffer.size()));
+        const auto top = QString::fromWCharArray(buffer.data());
+        const auto next = top.size() + 1;
+        if (!count || top.compare(target, Qt::CaseInsensitive) != 0 || next >= int(buffer.size()) || buffer[size_t(next)] != L'\0') {
+            if (error) *error = QStringLiteral("Буква временного диска была занята; запуск отменён."); return false;
+        }
         // Verify the mapping really names the same directory, not another device.
         const auto mapped = device + QLatin1Char('/');
         HANDLE a = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(canonical).utf16()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);

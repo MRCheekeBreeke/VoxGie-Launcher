@@ -188,6 +188,18 @@ private slots:
         QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
         QDir(data).removeRecursively();
     }
+    void updatePromptCanBeDeferred() {
+        QTemporaryDir temp; QVERIFY(temp.isValid()); QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName("VoxGieWindowTest"); QCoreApplication::setApplicationName(QFileInfo(temp.path()).fileName());
+        Release release; release.tag = "99.0.0";
+        { Window window(nullptr, false, temp.filePath("launcher"));
+          window.offerLauncherUpdate(release); auto *box = window.findChild<QMessageBox *>("launcherUpdatePrompt"); QVERIFY(box);
+          box->checkBox()->setChecked(true); box->button(QMessageBox::No)->click(); QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+          QVERIFY(!window.hiddenPrompts_.isEmpty()); window.offerLauncherUpdate(release); QVERIFY(!window.findChild<QMessageBox *>("launcherUpdatePrompt")); }
+        { Window restored(nullptr, false, temp.filePath("launcher")); restored.offerLauncherUpdate(release); QVERIFY(!restored.findChild<QMessageBox *>("launcherUpdatePrompt"));
+          restored.manualUpdateCheck_ = true; restored.offerLauncherUpdate(release); auto *box = restored.findChild<QMessageBox *>("launcherUpdatePrompt"); QVERIFY(box);
+          box->button(QMessageBox::No)->click(); QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
+    }
     void updateConfirmation() {
 #ifdef Q_OS_WIN
         if (QSysInfo::currentCpuArchitecture() != QStringLiteral("x86_64") || sizeof(void*) != 8) QSKIP("Windows x64 only");
