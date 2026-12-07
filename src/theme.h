@@ -6,7 +6,7 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #091619; color: #edf6f3; }
         QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #e2eeeb; }
         QScrollArea { border: none; }
-        QDialog#settingsDialog { background: #101e23; }
+        QDialog#settingsDialog, QDialog#changelogDialog { background: #101e23; }
         QFrame#changelogPanel { background: rgba(11, 29, 31, 225); border: 1px solid rgba(200, 240, 226, 90); border-radius: 15px; }
         QTextBrowser { background: transparent; color: #e2eeeb; border: none; selection-background-color: #3d6c5c; }
         QFrame#launchCard { background: rgba(11, 29, 31, 225); border: 1px solid rgba(200, 240, 226, 90); border-radius: 15px; }
