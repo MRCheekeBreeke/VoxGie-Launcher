@@ -26,6 +26,7 @@
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
 static QJsonObject release(const QString &tag, bool pre) {
@@ -50,6 +51,23 @@ public slots:
 class WindowTests : public QObject {
     Q_OBJECT
 private slots:
+    void optionalPromptPersistence() {
+        QTemporaryDir temp; QVERIFY(temp.isValid()); QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName("VoxGieWindowTest"); QCoreApplication::setApplicationName(QFileInfo(temp.path()).fileName());
+        Window window(nullptr, false, temp.filePath("launcher"));
+        auto answer = [](QMessageBox::StandardButton button, bool checked) {
+            QTimer::singleShot(0, [=] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!box) return;
+                box->checkBox()->setChecked(checked); box->done(button);
+            });
+        };
+        answer(QMessageBox::No, true); QVERIFY(!window.confirmOptional("play-picker", "title", "question")); QVERIFY(window.hiddenPrompts_.isEmpty());
+        answer(QMessageBox::Yes, true); QVERIFY(window.confirmOptional("play-picker", "title", "question")); QVERIFY(window.hiddenPrompts_.contains("play-picker"));
+        { Window restored(nullptr, false, temp.filePath("launcher")); QVERIFY(restored.hiddenPrompts_.contains("play-picker")); QVERIFY(restored.confirmOptional("play-picker", "title", "question"));
+          restored.findChild<QPushButton *>("restorePrompts")->click(); QVERIFY(restored.hiddenPrompts_.isEmpty()); }
+        { Window restored(nullptr, false, temp.filePath("launcher")); QVERIFY(restored.hiddenPrompts_.isEmpty()); }
+    }
     void listAndResponsiveLayout() {
         QTemporaryDir temp; QVERIFY(temp.isValid());
         QStandardPaths::setTestModeEnabled(true);

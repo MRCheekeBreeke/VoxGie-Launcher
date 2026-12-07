@@ -1,5 +1,6 @@
 #pragma once
 #include "installstore.h"
+#include "gamepath.h"
 #include <QObject>
 #include <QProcess>
 #include <memory>
@@ -22,5 +23,6 @@ private:
     QProcess process_;
     std::shared_ptr<VerifiedInstall> verified_;
     std::unique_ptr<QLockFile> worldLock_;
+    std::unique_ptr<GamePaths> paths_;
     QByteArray errorTail_;
 };

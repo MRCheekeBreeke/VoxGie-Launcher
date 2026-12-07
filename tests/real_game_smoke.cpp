@@ -2,6 +2,7 @@
 // separately by CI. Not registered with CTest; regular tests remain offline.
 #include "installstore.h"
 #include "worldbackup.h"
+#include "gamepath.h"
 #include <QElapsedTimer>
 #include <QCoreApplication>
 #include <QDir>
@@ -36,17 +37,19 @@ int main(int argc, char **argv) {
         }
         QTextStream(stdout) << "Real release archive installation, reinstallation and verification passed; launch not tested.\n"; return 0;
     }
-    const auto world = temp.filePath("data/worlds/world with spaces");
-    const auto settings = temp.filePath("data/profiles/settings.cfg");
+    const auto world = temp.filePath(QString::fromUtf8("данные/worlds/world with spaces"));
+    const auto settings = temp.filePath(QString::fromUtf8("данные/profiles/settings.cfg"));
     const auto screenshot = temp.filePath("screen.ppm");
     if (!QDir().mkpath(world) || !QDir().mkpath(QFileInfo(settings).absolutePath())) return 4;
     QFile marker(QDir(world).filePath("sentinel.txt"));
     if (!marker.open(QIODevice::WriteOnly) || marker.write("preserve") != 8) return 4;
     marker.close();
     for (int iteration = 0; iteration < 2; ++iteration) {
+        GamePaths paths; QString gameWorld, gameSettings;
+        if (!paths.prepare(world, settings, &gameWorld, &gameSettings, &error)) { err << "Cannot map data paths: " << error << '\n'; return 16; }
         QProcess game; auto env = QProcessEnvironment::systemEnvironment(); env.insert("SDL_VIDEODRIVER", "dummy");
         game.setProcessEnvironment(env); game.setWorkingDirectory(QFileInfo(lease->executable).absolutePath());
-        game.start(lease->executable, {"--world", world, "--settings", settings, "--smoke", screenshot, "--smoke-seconds", "5"});
+        game.start(lease->executable, {"--world", gameWorld, "--settings", gameSettings, "--smoke", screenshot, "--smoke-seconds", "5"});
         if (!game.waitForStarted(15000)) { err << "Cannot start game: " << game.errorString() << '\n'; return 5; }
         if (iteration == 0) {
             QByteArray output; QElapsedTimer timer; timer.start();

@@ -24,10 +24,12 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 private:
+    friend class WindowTests;
     void populate();
     void updateInstallControls();
     void updateChangelog(const QString &tag);
     void updateChangelogVisibility();
+    bool confirmOptional(const QString &key, const QString &title, const QString &message);
     void offerLauncherUpdate(const Release &release);
     void installSelected();
     void playSelected();
@@ -63,6 +65,8 @@ private:
     bool catalogFromCache_ = true;
     bool darkTheme_ = true;
     bool showChangelog_ = true;
+    QStringList hiddenPrompts_;
+    bool manualUpdateCheck_ = false;
     QPushButton *checkUpdate_;
     QPushButton *refresh_;
     QPushButton *cancel_;

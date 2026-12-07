@@ -58,7 +58,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
     config_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("launcher.json")) {
     const auto defaultRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    QString configError, theme = QStringLiteral("meadow"), seenNotes; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme, &seenNotes, &darkTheme_, &showChangelog_);
+    QString configError, theme = QStringLiteral("meadow"), seenNotes; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme, &seenNotes, &darkTheme_, &showChangelog_, &hiddenPrompts_);
     if (!configOk_) dataRoot_ = defaultRoot;
     launcherDir_ = launcherDir.isEmpty() ? SelfUpdate::rootForExecutable(QCoreApplication::applicationDirPath()) : launcherDir;
     setWindowTitle(QStringLiteral("VoxGie Launcher"));
@@ -155,6 +155,12 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     backup_ = new QPushButton(QStringLiteral("Создать резервную копию мира…")); dataLayout->addWidget(backup_);
     chooseData_ = new QPushButton(QStringLiteral("Выбрать каталог данных…")); dataLayout->addWidget(chooseData_);
     openData_ = new QPushButton(QStringLiteral("Открыть данные и миры")); openData_->setObjectName("openData"); dataLayout->addWidget(openData_);
+    auto *restorePrompts = new QPushButton(QStringLiteral("Снова показывать скрытые предупреждения")); restorePrompts->setObjectName("restorePrompts"); restorePrompts->setEnabled(configOk_); dataLayout->addWidget(restorePrompts);
+    connect(restorePrompts, &QPushButton::clicked, this, [this] {
+        QString error;
+        if (!config_.saveHiddenPrompts(dataRoot_, {}, &error)) { QMessageBox::warning(this, QStringLiteral("Предупреждения"), error); return; }
+        hiddenPrompts_.clear(); status_->setText(QStringLiteral("Скрытые предупреждения восстановлены"));
+    });
     dataLayout->addStretch(); tabs->addTab(dataPage, QStringLiteral("Миры и файлы"));
     auto *appearance = new QWidget; auto *appearanceLayout = new QVBoxLayout(appearance); appearanceLayout->setSpacing(10);
     appearanceLayout->addWidget(label(QStringLiteral("Оформление"), "sectionTitle"));
@@ -253,7 +259,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     launcherClient_.setLatestOnly(true);
     checkUpdate_->setEnabled(!QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY).isEmpty());
     connect(checkUpdate_, &QPushButton::clicked, this, [this] {
-        checkUpdate_->setEnabled(false); updateStatus_->setText(QStringLiteral("Проверяем последнюю стабильную версию лаунчера…")); launcherClient_.refresh();
+        manualUpdateCheck_ = true; checkUpdate_->setEnabled(false); updateStatus_->setText(QStringLiteral("Проверяем последнюю стабильную версию лаунчера…")); launcherClient_.refresh();
     });
     connect(&launcherClient_, &GithubClient::failed, this, [this](const QString &error) {
         checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Ошибка проверки лаунчера: ") + error);
@@ -354,7 +360,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     updateInstallControls();
     useCache(QStringLiteral("Ещё не обновлено"));
     if (!configOk_) QMessageBox::critical(this, QStringLiteral("Ошибка конфигурации"), configError);
-    if (fetchOnStartup) { refresh_->click(); if (checkUpdate_->isEnabled()) checkUpdate_->click(); }
+    if (fetchOnStartup) { refresh_->click(); if (checkUpdate_->isEnabled()) { manualUpdateCheck_ = false; checkUpdate_->setEnabled(false); launcherClient_.refresh(); } }
 }
 void Window::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
@@ -384,7 +390,23 @@ void Window::updateChangelog(const QString &tag) {
     compactChangelog_->document()->setMarkdown(text, flags);
     changelog_->moveCursor(QTextCursor::Start); compactChangelog_->moveCursor(QTextCursor::Start);
 }
+bool Window::confirmOptional(const QString &key, const QString &title, const QString &message) {
+    if (hiddenPrompts_.contains(key)) return true;
+    QMessageBox box(QMessageBox::Question, title, message, QMessageBox::Yes | QMessageBox::No, this);
+    box.setObjectName(QStringLiteral("optionalPrompt")); box.setTextFormat(Qt::PlainText); box.setDefaultButton(QMessageBox::No);
+    auto *check = new QCheckBox(QStringLiteral("Не показывать снова"), &box); check->setObjectName("dontShowAgain"); check->setEnabled(configOk_); box.setCheckBox(check);
+    const auto answer = box.exec();
+    if (answer != QMessageBox::Yes) return false;
+    if (check->isChecked()) {
+        auto hidden = hiddenPrompts_; hidden.append(key); QString error;
+        if (config_.saveHiddenPrompts(dataRoot_, hidden, &error)) hiddenPrompts_ = hidden;
+        else QMessageBox::warning(this, QStringLiteral("Предупреждения"), QStringLiteral("Не удалось сохранить настройку: ") + error);
+    }
+    return true;
+}
 void Window::offerLauncherUpdate(const Release &available) {
+    const auto key = QStringLiteral("update-") + QString::fromLatin1(QCryptographicHash::hash(available.tag.toUtf8(), QCryptographicHash::Sha256).toHex());
+    if (!manualUpdateCheck_ && hiddenPrompts_.contains(key)) { checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление %1 отложено. Можно проверить снова в настройках.").arg(available.tag)); return; }
     if (findChild<QMessageBox *>(QStringLiteral("launcherUpdatePrompt"))) return;
     updateStatus_->setText(QStringLiteral("Доступен лаунчер %1 · ожидаем подтверждения").arg(available.tag));
     auto *prompt = new QMessageBox(QMessageBox::Question, QStringLiteral("Обновление лаунчера"),
@@ -392,8 +414,14 @@ void Window::offerLauncherUpdate(const Release &available) {
             .arg(available.tag, QStringLiteral(VOXGIE_LAUNCHER_VERSION)), QMessageBox::Yes | QMessageBox::No, this);
     prompt->setObjectName("launcherUpdatePrompt"); prompt->setTextFormat(Qt::PlainText);
     prompt->setDefaultButton(QMessageBox::Yes); prompt->setAttribute(Qt::WA_DeleteOnClose);
-    connect(prompt, &QMessageBox::finished, this, [this, available](int answer) {
+    auto *check = new QCheckBox(QStringLiteral("Не предлагать эту версию снова"), prompt); check->setObjectName("dontShowAgain"); check->setEnabled(configOk_); prompt->setCheckBox(check);
+    connect(prompt, &QMessageBox::finished, this, [this, available, check, key](int answer) {
         if (answer != QMessageBox::Yes) {
+            if (check->isChecked() && !hiddenPrompts_.contains(key)) {
+                auto hidden = hiddenPrompts_; hidden.append(key); QString error;
+                if (config_.saveHiddenPrompts(dataRoot_, hidden, &error)) hiddenPrompts_ = hidden;
+                else QMessageBox::warning(this, QStringLiteral("Предупреждения"), QStringLiteral("Не удалось сохранить настройку: ") + error);
+            }
             checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление %1 отложено. Можно проверить снова в настройках.").arg(available.tag)); return;
         }
         Asset asset; QString error;
@@ -528,9 +556,10 @@ void Window::installSelected() {
         ? QStringLiteral("GitHub не предоставляет SHA-256: проверка происхождения архива не выполняется.")
         : QStringLiteral("SHA-256 будет сравнен с данными GitHub. Это не независимая цифровая подпись.");
     const auto destination = QDir(launcherDir_).filePath("versions");
-    if (QMessageBox::question(this, QStringLiteral("Установка версии"),
+    const auto installKey = asset.digest.isEmpty() ? QStringLiteral("install-no-digest") : QStringLiteral("install-with-digest");
+    if (!confirmOptional(installKey, QStringLiteral("Установка версии"),
         QStringLiteral("Установить %1 рядом с лаунчером?\n\n%2\n\n%3\n\nКаталог должен быть доступен для записи. Миры и старые установки не перемещаются.")
-            .arg(installing_.tag, QDir::toNativeSeparators(destination), note)) != QMessageBox::Yes) return;
+            .arg(installing_.tag, QDir::toNativeSeparators(destination), note))) return;
     auto store = InstallStore::portable(launcherDir_);
     if (!store.initialize(&error)) {
         QMessageBox::warning(this, QStringLiteral("Установка"), QStringLiteral("Не удалось создать каталог versions рядом с лаунчером: %1\n\nПереместите лаунчер в папку с правом записи, например не в Program Files.").arg(error)); return;
@@ -555,11 +584,6 @@ void Window::playSelected() {
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
     const auto worldsRoot = QDir(dataRoot_).absoluteFilePath("worlds/" + id);
     const auto settings = QDir(dataRoot_).absoluteFilePath("profiles/" + id + "/settings.cfg");
-    // Game code consumes narrow argv paths; Unicode interpretation on Windows
-    // has not been validated. Fail closed rather than risk a different world.
-    for (const auto &path : {worldsRoot, settings}) for (const auto c : path) if (c.unicode() > 127) {
-        QMessageBox::warning(this, QStringLiteral("Путь мира"), QStringLiteral("Эта сборка игры не проверена с Unicode-путями в Windows. Запуск отменён, чтобы не открыть другой мир. Выберите каталог данных с ASCII-путём.")); return;
-    }
     const bool checked = isSupportedGameTag(tag);
     const bool legacy = usesLegacySingleWorld(tag);
     const QString warning = legacy
@@ -567,8 +591,9 @@ void Window::playSelected() {
         : checked
         ? QStringLiteral("Вы сможете выбрать или создать мир в меню игры. Каталог миров версии %1:\n%2\n\nПрежний мир default остаётся в этом каталоге. Совместимость миров между версиями не гарантируется; сделайте резервную копию. Продолжить?").arg(tag, worldsRoot)
         : QStringLiteral("Версия %1 ещё не проверена. Будет передан каталог миров, без выбора конкретного мира:\n%2\n\nИгра может не поддерживать этот аргумент, использовать другие данные или не запуститься. Изоляция и совместимость не гарантированы. Создайте резервные копии важных миров. Продолжить?").arg(tag, worldsRoot);
-    if (QMessageBox::warning(this, QStringLiteral("Мир и резервная копия"), warning,
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    const auto promptKey = legacy ? QStringLiteral("play-legacy") : checked ? QStringLiteral("play-picker") :
+        QStringLiteral("play-unknown-") + QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
+    if (!confirmOptional(promptKey, QStringLiteral("Мир и резервная копия"), warning)) return;
     verifying_ = true; installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Проверка всех файлов версии…")); updateInstallControls();
     using Result = QPair<std::shared_ptr<VerifiedInstall>, QString>;
     auto *watcher = new QFutureWatcher<Result>(this); const auto store = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
@@ -586,7 +611,7 @@ void Window::chooseDataRoot() {
     if (!configOk_ || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const auto chosen = QFileDialog::getExistingDirectory(this, QStringLiteral("Каталог данных VoxGie Launcher"), dataRoot_);
     if (chosen.isEmpty()) return;
-    if (QMessageBox::warning(this, QStringLiteral("Смена каталога"), QStringLiteral("Выберите отдельный записываемый каталог, не Program Files. Данные и миры не будут перемещены или удалены. Лаунчер будет использовать:\n%1\n\nПродолжить?").arg(chosen), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    if (!confirmOptional(QStringLiteral("change-data-root"), QStringLiteral("Смена каталога"), QStringLiteral("Выберите отдельный записываемый каталог, не Program Files. Данные и миры не будут перемещены или удалены. Лаунчер будет использовать:\n%1\n\nПродолжить?").arg(chosen))) return;
     QString error; if (!config_.save(chosen, &error)) { QMessageBox::warning(this, QStringLiteral("Каталог данных"), error); return; }
     dataRoot_ = QDir::cleanPath(chosen); populate(); status_->setText(QStringLiteral("Каталог данных: ") + dataRoot_);
 }
@@ -636,7 +661,7 @@ void Window::backupSelected() {
         }
     }
     const auto backups = QDir(dataRoot_).absoluteFilePath("backups/" + id);
-    if (QMessageBox::question(this, QStringLiteral("Резервная копия"), QStringLiteral("Скопировать закрытый мир:\n%1\n\nВ новый каталог внутри %2? Действующий мир не изменяется.").arg(QDir::toNativeSeparators(world), QDir::toNativeSeparators(backups))) != QMessageBox::Yes) return;
+    if (!confirmOptional(QStringLiteral("backup"), QStringLiteral("Резервная копия"), QStringLiteral("Скопировать закрытый мир:\n%1\n\nВ новый каталог внутри %2? Действующий мир не изменяется.").arg(QDir::toNativeSeparators(world), QDir::toNativeSeparators(backups)))) return;
     backing_ = true; installCancel_ = std::make_shared<std::atomic_bool>(false); auto token = installCancel_;
     updateInstallControls(); installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Резервное копирование мира…"));
     auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);

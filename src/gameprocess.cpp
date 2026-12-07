@@ -17,7 +17,7 @@ GameProcess::GameProcess(QObject *parent) : QObject(parent) {
         if (error == QProcess::FailedToStart) { const auto message = process_.errorString(); releaseLocks(); emit failed(message); }
     });
 }
-void GameProcess::releaseLocks() { worldLock_.reset(); verified_.reset(); }
+void GameProcess::releaseLocks() { paths_.reset(); worldLock_.reset(); verified_.reset(); }
 bool GameProcess::start(std::shared_ptr<VerifiedInstall> verified, const QString &worldsRoot, const QString &settings, QString *error) {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     if (busy() || verified_ || !verified || verified->executable.isEmpty()) return fail(QStringLiteral("Игра уже запущена или версия не проверена"));
@@ -34,13 +34,15 @@ bool GameProcess::start(std::shared_ptr<VerifiedInstall> verified, const QString
     auto lock = std::make_unique<QLockFile>(canonical + QStringLiteral(".launcher.lock"));
     lock->setStaleLockTime(0);
     if (!lock->tryLock()) return fail(QStringLiteral("Мир или каталог миров уже используется другим экземпляром лаунчера"));
-    verified_ = std::move(verified); worldLock_ = std::move(lock);
+    auto paths = std::make_unique<GamePaths>(); QString gameWorld, gameSettings;
+    if (!paths->prepare(canonical, QDir::cleanPath(settings), &gameWorld, &gameSettings, error)) return false;
+    verified_ = std::move(verified); worldLock_ = std::move(lock); paths_ = std::move(paths);
     process_.setWorkingDirectory(QFileInfo(verified_->executable).absolutePath());
     process_.setProgram(verified_->executable);
     // 0.0.7's manager needs the parent catalog, not --world, which skips its picker.
     // Unverified future versions use the same non-forcing contract with a warning.
-    process_.setArguments({legacy ? QStringLiteral("--world") : QStringLiteral("--worlds-dir"), canonical,
-                           QStringLiteral("--settings"), QDir::cleanPath(settings)});
+    process_.setArguments({legacy ? QStringLiteral("--world") : QStringLiteral("--worlds-dir"), gameWorld,
+                           QStringLiteral("--settings"), gameSettings});
     errorTail_.clear(); process_.setStandardOutputFile(QProcess::nullDevice());
     process_.start();
     if (error) error->clear();

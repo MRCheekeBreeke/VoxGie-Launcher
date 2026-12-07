@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(VoxGieLauncher VERSION 0.1.10 LANGUAGES C CXX)
+project(VoxGieLauncher VERSION 0.1.11 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
@@ -25,7 +25,7 @@ add_library(miniz_static STATIC
     ${miniz_source_SOURCE_DIR}/miniz_tdef.c ${miniz_source_SOURCE_DIR}/miniz_tinfl.c)
 target_include_directories(miniz_static PUBLIC ${miniz_source_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
-add_library(launcher_core src/releases.cpp src/githubclient.cpp src/cache.cpp src/assetselection.cpp src/zipstage.cpp src/downloader.cpp src/updatecheck.cpp src/installstore.cpp src/gameprocess.cpp src/dataconfig.cpp src/worldbackup.cpp src/selfupdate.cpp)
+add_library(launcher_core src/releases.cpp src/githubclient.cpp src/cache.cpp src/assetselection.cpp src/zipstage.cpp src/downloader.cpp src/updatecheck.cpp src/installstore.cpp src/gameprocess.cpp src/gamepath.cpp src/dataconfig.cpp src/worldbackup.cpp src/selfupdate.cpp)
 target_link_libraries(launcher_core PUBLIC Qt6::Core Qt6::Network PRIVATE miniz_static)
 target_include_directories(launcher_core PUBLIC src)
 target_compile_definitions(launcher_core PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX> $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>)

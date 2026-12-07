@@ -235,6 +235,8 @@ private slots:
         QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(dark); QVERIFY(show); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow")); QVERIFY(seenNotes.isEmpty());
         QVERIFY(!config.saveSeenNotes(fallback, "1.0.0/../unsafe", &error));
         QVERIFY(config.saveSeenNotes(fallback, "0.1.4", &error));
+        QVERIFY(config.saveHiddenPrompts(fallback, {"play-picker", "backup"}, &error));
+        QVERIFY(!config.saveHiddenPrompts(fallback, {"invalid/key"}, &error));
         QVERIFY(config.saveTheme(fallback, "night", &error));
         QVERIFY(config.saveAppearance(fallback, false, false, &error));
         QVERIFY(config.saveSeenNotes(fallback, "0.1.4", &error));
@@ -248,6 +250,9 @@ private slots:
         const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
         QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night")); QCOMPARE(seenNotes, QString("0.1.4"));
         QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(!dark); QVERIFY(!show);
+        QStringList hidden; QVERIFY(config.load(fallback, &root, &error, nullptr, nullptr, nullptr, nullptr, &hidden));
+        QCOMPARE(hidden, (QStringList{"play-picker", "backup"}));
+        QVERIFY(config.saveHiddenPrompts(fallback, {}, &error)); QVERIFY(config.load(fallback, &root, &error, nullptr, nullptr, nullptr, nullptr, &hidden)); QVERIFY(hidden.isEmpty());
         const auto path = temp.filePath("config/launcher.json");
         // Existing pre-appearance configurations default to visible changelog and dark mode.
         QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","theme":"dusk"})"));
@@ -256,6 +261,8 @@ private slots:
         QVERIFY(!config.load(fallback, &root, &error)); QVERIFY(!config.saveAppearance(fallback, true, true, &error));
         QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","show_changelog":null})"));
         QVERIFY(!config.load(fallback, &root, &error)); QVERIFY(!config.saveAppearance(fallback, true, true, &error));
+        QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","hidden_prompts":["bad/key"]})"));
+        QVERIFY(!config.load(fallback, &root, &error)); QVERIFY(!config.saveHiddenPrompts(fallback, {}, &error));
         QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","seen_notes":false})"));
         QVERIFY(!config.load(fallback, &root, &error));
         QVERIFY(!config.saveSeenNotes(fallback, "0.1.4", &error));
