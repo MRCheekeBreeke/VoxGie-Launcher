@@ -60,6 +60,28 @@ jobs:
             Write-Output "::error title=Test diagnostics::$details"
             exit $exit
           }
+      - name: Capture appearance preview
+        shell: pwsh
+        run: |
+          $env:VOXGIE_TEST_SCREENSHOT = "$pwd/build/preview"
+          & build/Release/window_tests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'UI preview failed' }
+      - name: Inspect dark preview
+        shell: pwsh
+        run: |
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/build/preview-dark.jpg"))
+          for ($i = 0; $i -lt $encoded.Length; $i += 3000) {
+            $chunk = $encoded.Substring($i, [Math]::Min(3000, $encoded.Length - $i))
+            Write-Output "::notice title=Dark $($i / 3000)::$chunk"
+          }
+      - name: Inspect light preview
+        shell: pwsh
+        run: |
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/build/preview-light.jpg"))
+          for ($i = 0; $i -lt $encoded.Length; $i += 3000) {
+            $chunk = $encoded.Substring($i, [Math]::Min(3000, $encoded.Length - $i))
+            Write-Output "::notice title=Light $($i / 3000)::$chunk"
+          }
       - name: Smoke test actual game release (separate from offline tests)
         shell: pwsh
         env:

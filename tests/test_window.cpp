@@ -154,7 +154,10 @@ private slots:
         const auto *card = window.findChild<QWidget *>("launchCard");
         QVERIFY(card->geometry().bottom() <= window.centralWidget()->height());
         window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isVisible()); QVERIFY(openChanges->isHidden());
+        if (qEnvironmentVariableIsSet("VOXGIE_TEST_SCREENSHOT")) window.grab().scaled(480, 360, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(qEnvironmentVariable("VOXGIE_TEST_SCREENSHOT") + "-dark.jpg", "JPEG", 25);
         const auto darkStyle = window.styleSheet(); dark->setChecked(false); QVERIFY(window.styleSheet() != darkStyle);
+        QCoreApplication::processEvents();
+        if (qEnvironmentVariableIsSet("VOXGIE_TEST_SCREENSHOT")) window.grab().scaled(480, 360, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(qEnvironmentVariable("VOXGIE_TEST_SCREENSHOT") + "-light.jpg", "JPEG", 25);
         showChanges->setChecked(false); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isHidden()); QVERIFY(openChanges->isHidden());
         window.resize(700, 650); QCoreApplication::processEvents(); QVERIFY(openChanges->isHidden());
         { Window restored(nullptr, false, temp.filePath("launcher"));
