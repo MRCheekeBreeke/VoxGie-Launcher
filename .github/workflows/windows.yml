@@ -46,9 +46,12 @@ jobs:
             if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing official ZIP/digest for $tag" }
             gh release download $tag -R MRCheekeBreeke/VoxGie -p $name -D build/smoke
             if ($LASTEXITCODE -ne 0) { throw "Game ZIP download failed for $tag" }
+            # New game versions require a GPU renderer unavailable with SDL's dummy driver.
+            # Validate their official package, without claiming a headless launch.
+            $extra = @(); if ($tag -ne '0.0.3a') { $extra = @('--install-only') }
             $oldPreference = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
-            $result = & build/Release/real_game_smoke.exe "build/smoke/$name" $asset[0].digest "$($asset[0].size)" $tag 2>&1 | Out-String
+            $result = & build/Release/real_game_smoke.exe "build/smoke/$name" $asset[0].digest "$($asset[0].size)" $tag @extra 2>&1 | Out-String
             $exit = $LASTEXITCODE
             $ErrorActionPreference = $oldPreference
             Write-Output $result

@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     QTextStream err(stderr);
     const auto args = app.arguments();
-    if (args.size() != 5 || !isSupportedGameTag(args[4])) { err << "Usage: real_game_smoke <zip> <sha256:digest> <size> <checked-tag>\n"; return 1; }
+    if ((args.size() != 5 && (args.size() != 6 || args[5] != "--install-only")) || !isSupportedGameTag(args[4])) { err << "Usage: real_game_smoke <zip> <sha256:digest> <size> <checked-tag>\n"; return 1; }
     bool validSize = false; const auto size = args[3].toLongLong(&validSize);
     if (!validSize) { err << "Invalid size\n"; return 1; }
     QTemporaryDir temp(QDir::temp().filePath("VoxGie Smoke XXXXXX"));
@@ -29,6 +29,7 @@ int main(int argc, char **argv) {
     if (a.digest.isEmpty() || !store.install(r, QFileInfo(args[1]).absoluteFilePath(), &error)) { err << "Installation failed: " << error << '\n'; return 2; }
     auto lease = store.acquireVerified(r.tag, &error);
     if (!lease) { err << "Verification failed: " << error << '\n'; return 3; }
+    if (args.size() == 6) { QTextStream(stdout) << "Real release archive installation and verification passed; launch not tested.\n"; return 0; }
     const auto world = temp.filePath("data/worlds/world with spaces");
     const auto settings = temp.filePath("data/profiles/settings.cfg");
     const auto screenshot = temp.filePath("screen.ppm");
