@@ -151,8 +151,8 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
 
     auto *dataPage = new QWidget; dataPage->setObjectName("managePanel"); auto *dataLayout = new QVBoxLayout(dataPage); dataLayout->setSpacing(10);
     dataLayout->addWidget(label(QStringLiteral("Миры и файлы"), "sectionTitle"));
-    dataLayout->addWidget(label(QStringLiteral("Проверенные версии используют отдельные миры. Смена папки не переносит данные. Для новых непроверенных версий поведение может отличаться."), "muted"));
-    backup_ = new QPushButton(QStringLiteral("Создать резервную копию выбранного мира…")); dataLayout->addWidget(backup_);
+    dataLayout->addWidget(label(QStringLiteral("Миры разделены по версиям. В 0.0.7 мир выбирается в игре. Смена папки не переносит данные; совместимость миров между версиями не гарантирована."), "muted"));
+    backup_ = new QPushButton(QStringLiteral("Создать резервную копию мира…")); dataLayout->addWidget(backup_);
     chooseData_ = new QPushButton(QStringLiteral("Выбрать каталог данных…")); dataLayout->addWidget(chooseData_);
     openData_ = new QPushButton(QStringLiteral("Открыть данные и миры")); openData_->setObjectName("openData"); dataLayout->addWidget(openData_);
     dataLayout->addStretch(); tabs->addTab(dataPage, QStringLiteral("Миры и файлы"));
@@ -344,7 +344,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
             return qMakePair(ok, text);
         }));
     });
-    connect(&game_, &GameProcess::started, this, [this] { status_->setText(QStringLiteral("Игра запущена; мир заблокирован для других запусков лаунчера.")); updateInstallControls(); });
+    connect(&game_, &GameProcess::started, this, [this] { status_->setText(QStringLiteral("Игра запущена; версия и каталог данных заблокированы лаунчером.")); updateInstallControls(); });
     connect(&game_, &GameProcess::finished, this, [this](int code, bool crashed, const QString &details) {
         auto message = crashed ? QStringLiteral("Игра аварийно завершилась (код %1).").arg(code) : QStringLiteral("Игра завершилась с кодом %1.").arg(code);
         if (code != 0 && !details.isEmpty()) message += QStringLiteral("\n") + details;
@@ -553,26 +553,29 @@ void Window::playSelected() {
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const QString tag = item->text();
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
-    const auto world = QDir(dataRoot_).absoluteFilePath("worlds/" + id + "/default");
+    const auto worldsRoot = QDir(dataRoot_).absoluteFilePath("worlds/" + id);
     const auto settings = QDir(dataRoot_).absoluteFilePath("profiles/" + id + "/settings.cfg");
     // Game code consumes narrow argv paths; Unicode interpretation on Windows
     // has not been validated. Fail closed rather than risk a different world.
-    for (const auto &path : {world, settings}) for (const auto c : path) if (c.unicode() > 127) {
+    for (const auto &path : {worldsRoot, settings}) for (const auto c : path) if (c.unicode() > 127) {
         QMessageBox::warning(this, QStringLiteral("Путь мира"), QStringLiteral("Эта сборка игры не проверена с Unicode-путями в Windows. Запуск отменён, чтобы не открыть другой мир. Выберите каталог данных с ASCII-путём.")); return;
     }
     const bool checked = isSupportedGameTag(tag);
-    const QString warning = checked
-        ? QStringLiteral("Лаунчер передаст отдельный путь мира для версии %1:\n%2\n\nСовместимость миров между версиями не гарантируется. Делайте резервную копию при закрытой игре. Продолжить?").arg(tag, world)
-        : QStringLiteral("Версия %1 ещё не проверена. Лаунчер передаст отдельный путь мира:\n%2\n\nИгра может не поддерживать этот путь и использовать другие данные. Изоляция и совместимость не гарантированы! Создайте резервные копии важных миров и проверьте версию самостоятельно. Запустить на свой риск?").arg(tag, world);
+    const bool legacy = usesLegacySingleWorld(tag);
+    const QString warning = legacy
+        ? QStringLiteral("В этой старой версии нет нового выбора миров. Она использует прежний мир:\n%1\n\nСовместимость миров между версиями не гарантируется. Сделайте резервную копию. Продолжить?").arg(QDir(worldsRoot).filePath("default"))
+        : checked
+        ? QStringLiteral("Вы сможете выбрать или создать мир в меню игры. Каталог миров версии %1:\n%2\n\nПрежний мир default остаётся в этом каталоге. Совместимость миров между версиями не гарантируется; сделайте резервную копию. Продолжить?").arg(tag, worldsRoot)
+        : QStringLiteral("Версия %1 ещё не проверена. Будет передан каталог миров, без выбора конкретного мира:\n%2\n\nИгра может не поддерживать этот аргумент, использовать другие данные или не запуститься. Изоляция и совместимость не гарантированы. Создайте резервные копии важных миров. Продолжить?").arg(tag, worldsRoot);
     if (QMessageBox::warning(this, QStringLiteral("Мир и резервная копия"), warning,
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     verifying_ = true; installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Проверка всех файлов версии…")); updateInstallControls();
     using Result = QPair<std::shared_ptr<VerifiedInstall>, QString>;
     auto *watcher = new QFutureWatcher<Result>(this); const auto store = InstallStore::forExisting(launcherDir_, dataRoot_, tag);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, world, settings] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, worldsRoot, settings] {
         auto result = watcher->result(); watcher->deleteLater(); verifying_ = false; installProgress_->setRange(0, 100); installProgress_->setValue(0);
         if (!result.first) { status_->setText(QStringLiteral("Запуск отменён: ") + result.second); updateInstallControls(); return; }
-        QString error; if (!game_.start(result.first, world, settings, &error)) status_->setText(QStringLiteral("Запуск отменён: ") + error);
+        QString error; if (!game_.start(result.first, worldsRoot, settings, &error)) status_->setText(QStringLiteral("Запуск отменён: ") + error);
         else status_->setText(QStringLiteral("Запуск игры…"));
         updateInstallControls();
     });
@@ -613,9 +616,27 @@ void Window::backupSelected() {
         QMessageBox::warning(this, QStringLiteral("Резервная копия"), QStringLiteral("Формат блокировки этой версии не подтверждён.")); return;
     }
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
-    const auto world = QDir(dataRoot_).absoluteFilePath("worlds/" + id + "/default");
+    const auto worldsRoot = QDir(dataRoot_).absoluteFilePath("worlds/" + id);
+    QString world = QDir(worldsRoot).filePath("default");
+    if (!usesLegacySingleWorld(tag)) {
+        if (!QFileInfo(worldsRoot).isDir() || !safeExistingDataPath(worldsRoot)) {
+            QMessageBox::information(this, QStringLiteral("Резервная копия"), QStringLiteral("Каталог миров пока не создан или недоступен.")); return;
+        }
+        world = QFileDialog::getExistingDirectory(this, QStringLiteral("Выберите мир версии %1 для резервного копирования").arg(tag), worldsRoot);
+        if (world.isEmpty()) return;
+        const QFileInfo selected(world), parent(selected.absolutePath());
+#ifdef Q_OS_WIN
+        const auto sensitivity = Qt::CaseInsensitive;
+#else
+        const auto sensitivity = Qt::CaseSensitive;
+#endif
+        if (!safeExistingDataPath(world) || !selected.isDir() || parent.canonicalFilePath().isEmpty() ||
+            parent.canonicalFilePath().compare(QFileInfo(worldsRoot).canonicalFilePath(), sensitivity) != 0) {
+            QMessageBox::warning(this, QStringLiteral("Резервная копия"), QStringLiteral("Выберите непосредственный каталог мира внутри папки выбранной версии.")); return;
+        }
+    }
     const auto backups = QDir(dataRoot_).absoluteFilePath("backups/" + id);
-    if (QMessageBox::question(this, QStringLiteral("Резервная копия"), QStringLiteral("Скопировать закрытый мир %1 в новый каталог внутри %2? Действующий мир не изменяется.").arg(tag, backups)) != QMessageBox::Yes) return;
+    if (QMessageBox::question(this, QStringLiteral("Резервная копия"), QStringLiteral("Скопировать закрытый мир:\n%1\n\nВ новый каталог внутри %2? Действующий мир не изменяется.").arg(QDir::toNativeSeparators(world), QDir::toNativeSeparators(backups))) != QMessageBox::Yes) return;
     backing_ = true; installCancel_ = std::make_shared<std::atomic_bool>(false); auto token = installCancel_;
     updateInstallControls(); installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Резервное копирование мира…"));
     auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);

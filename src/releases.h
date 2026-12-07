@@ -29,3 +29,5 @@ bool isVisibleGameRelease(const QString &tag);
 
 // Only versions whose explicit world/settings and world lock have been checked.
 bool isSupportedGameTag(const QString &tag);
+// These older builds have no world catalog and need their existing direct world path.
+bool usesLegacySingleWorld(const QString &tag);

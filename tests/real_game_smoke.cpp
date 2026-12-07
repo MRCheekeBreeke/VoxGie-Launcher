@@ -29,7 +29,13 @@ int main(int argc, char **argv) {
     if (a.digest.isEmpty() || !store.install(r, QFileInfo(args[1]).absoluteFilePath(), &error)) { err << "Installation failed: " << error << '\n'; return 2; }
     auto lease = store.acquireVerified(r.tag, &error);
     if (!lease) { err << "Verification failed: " << error << '\n'; return 3; }
-    if (args.size() == 6) { QTextStream(stdout) << "Real release archive installation and verification passed; launch not tested.\n"; return 0; }
+    if (args.size() == 6) {
+        lease.reset();
+        if (!store.install(r, QFileInfo(args[1]).absoluteFilePath(), &error) || !store.verify(r.tag, nullptr, &error)) {
+            err << "Real release reinstallation failed: " << error << '\n'; return 15;
+        }
+        QTextStream(stdout) << "Real release archive installation, reinstallation and verification passed; launch not tested.\n"; return 0;
+    }
     const auto world = temp.filePath("data/worlds/world with spaces");
     const auto settings = temp.filePath("data/profiles/settings.cfg");
     const auto screenshot = temp.filePath("screen.ppm");

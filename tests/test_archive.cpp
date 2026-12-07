@@ -120,7 +120,14 @@ private slots:
         QVERIFY(writeBytes(filePath, "changed")); QVERIFY(!store.verify(r.tag, &actual, &error));
         QVERIFY2(store.install(r, path, &error), qPrintable(error)); QVERIFY(store.verify(r.tag, &actual, &error));
         QVERIFY(writeBytes(QDir(version).filePath("injected.dll"), "x")); QVERIFY(!store.verify(r.tag, &actual, &error));
+        QVERIFY(!store.removeVersion(r.tag, &error)); QVERIFY(!store.install(r, path, &error));
+        QVERIFY(QFileInfo::exists(QDir(version).filePath("injected.dll")));
         QVERIFY(QFile::remove(QDir(version).filePath("injected.dll")));
+        const auto unexpectedWorld = QDir(version).filePath("worlds/default/world.dat");
+        QVERIFY(QDir().mkpath(QFileInfo(unexpectedWorld).absolutePath())); QVERIFY(writeBytes(unexpectedWorld, "precious"));
+        QVERIFY(!store.removeVersion(r.tag, &error)); QVERIFY(!store.install(r, path, &error));
+        QFile preserved(unexpectedWorld); QVERIFY(preserved.open(QIODevice::ReadOnly)); QCOMPARE(preserved.readAll(), QByteArray("precious")); preserved.close();
+        QVERIFY(QFile::remove(unexpectedWorld)); QVERIFY(QDir(QDir(version).filePath("worlds")).removeRecursively());
         // Simulate interruption after moving the existing version to backup.
         const auto id = QFileInfo(version).fileName();
         const auto backup = temp.filePath(QString::fromUtf8("данные с пробелами/backup/")) + id;

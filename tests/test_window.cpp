@@ -65,7 +65,7 @@ private slots:
         QVERIFY(local(legacy, "0.0.2", false));
         ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
         auto release3 = release("0.0.3a", true); release3.insert("body", QStringLiteral("## Исправления\n- Первая версия"));
-        auto release7 = release("0.0.7", false); release7.insert("body", QStringLiteral("## Новое\n- Второй список"));
+        auto release7 = release("0.0.8", false); release7.insert("body", QStringLiteral("## Новое\n- Второй список"));
         QVERIFY2(cache.save({release("0.0.1", true), release3, release7}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
         QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
@@ -127,12 +127,12 @@ private slots:
         choice->setCurrentIndex(choice->findData("0.0.3a")); QVERIFY(changes->toPlainText().contains(QStringLiteral("Первая версия")));
         QCOMPARE(changes->toPlainText(), compactChanges->toPlainText());
         choice->setCurrentIndex(choice->findData("0.0.2")); QVERIFY(changes->toPlainText().contains(QStringLiteral("недоступно")));
-        choice->setCurrentIndex(choice->findData("0.0.7")); QVERIFY(changes->toPlainText().contains(QStringLiteral("Второй список")));
+        choice->setCurrentIndex(choice->findData("0.0.8")); QVERIFY(changes->toPlainText().contains(QStringLiteral("Второй список")));
         QVERIFY(window.findChild<QLabel *>("changelogText") == nullptr);
         for (auto *button : window.findChildren<QPushButton *>("primary")) QVERIFY(button->minimumHeight() >= 58);
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
-        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.7"));
+        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.8"));
         filter->setCurrentIndex(1); QCOMPARE(table->rowCount(), 2); QVERIFY(!tags().contains("0.0.1"));
         filter->setCurrentIndex(2); QCOMPARE(tags(), QStringList{"0.0.3a"}); QCOMPARE(selected->text(), QString("0.0.3a"));
         filter->setCurrentIndex(3); QCOMPARE(table->rowCount(), 2); QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a"));
@@ -141,10 +141,10 @@ private slots:
         search->setText("does not exist"); QCOMPARE(table->rowCount(), 0); QCOMPARE(selected->text(), QString::fromUtf8("—"));
         // The main picker retains every version even when the catalog is filtered.
         QCOMPARE(choice->count(), 3);
-        choice->setCurrentIndex(choice->findData("0.0.7")); QCOMPARE(selected->text(), QString("0.0.7"));
+        choice->setCurrentIndex(choice->findData("0.0.8")); QCOMPARE(selected->text(), QString("0.0.8"));
         QCOMPARE(filter->currentIndex(), 0); QVERIFY(search->text().isEmpty());
         filter->setCurrentIndex(3); QCOMPARE(table->rowCount(), 2);
-        filter->setCurrentIndex(0); search->setText("0.0.7"); QCOMPARE(tags(), QStringList{"0.0.7"});
+        filter->setCurrentIndex(0); search->setText("0.0.8"); QCOMPARE(tags(), QStringList{"0.0.8"});
         QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверена")));
         search->clear(); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
         QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QPushButton *>("primary") && (window.findChildren<QPushButton *>("primary").at(0)->isVisible() || window.findChildren<QPushButton *>("primary").at(1)->isVisible()));

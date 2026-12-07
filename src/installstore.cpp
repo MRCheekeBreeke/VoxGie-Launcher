@@ -91,6 +91,43 @@ bool prepareRoot(const QString &root, const QString &versions) {
     }
     return true;
 }
+// Replacing/removing a version must not erase files the game may have created,
+// especially when an unverified release ignores the requested world directory.
+bool onlyManagedFiles(const QString &dir, const QString &tag, QString *error) {
+    auto fail = [error](const QString &why) { if (error) *error = why; return false; };
+    if (!noLinks(dir)) return fail(QStringLiteral("Каталог версии недоступен или содержит ссылку"));
+    const auto manifestPath = QDir(dir).filePath(".launcher-manifest.json");
+    QFile file(manifestPath);
+    if (!noLinks(manifestPath) || !file.open(QIODevice::ReadOnly) || file.size() > 4 * 1024 * 1024)
+        return fail(QStringLiteral("Манифест недоступен; удаление или переустановка отменены"));
+    QJsonParseError pe; const auto doc = QJsonDocument::fromJson(file.readAll(), &pe); const auto root = doc.object();
+    const auto entries = root.value("files").toArray();
+    if (pe.error != QJsonParseError::NoError || !doc.isObject() || root.value("version").toInt(-1) != 1 ||
+        root.value("tag").toString() != tag || !root.value("files").isArray() || entries.isEmpty() || entries.size() > 10000)
+        return fail(QStringLiteral("Повреждён манифест; удаление или переустановка отменены"));
+    QSet<QString> files, directories;
+    for (const auto &entry : entries) {
+        if (!entry.isObject() || !entry.toObject().value("path").isString()) return fail(QStringLiteral("Повреждён манифест"));
+        const auto name = entry.toObject().value("path").toString();
+        const auto key = name.normalized(QString::NormalizationForm_C).toCaseFolded();
+        if (!safeRelative(name) || key == QStringLiteral(".launcher-manifest.json") || files.contains(key)) return fail(QStringLiteral("Повреждён манифест"));
+        files.insert(key);
+        auto parent = name.lastIndexOf('/');
+        while (parent > 0) { directories.insert(name.left(parent).normalized(QString::NormalizationForm_C).toCaseFolded()); parent = name.lastIndexOf('/', parent - 1); }
+    }
+    QDirIterator it(dir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+    int count = 0;
+    while (it.hasNext()) {
+        const auto path = it.next(); const auto info = it.fileInfo();
+        const auto relative = QDir(dir).relativeFilePath(path);
+        const auto key = relative.normalized(QString::NormalizationForm_C).toCaseFolded();
+        if (++count > 20000 || badLink(path)) return fail(QStringLiteral("Ссылка или слишком много файлов в версии; данные сохранены"));
+        if (relative == QStringLiteral(".launcher-manifest.json")) continue;
+        if ((info.isFile() && files.contains(key)) || (info.isDir() && directories.contains(key))) continue;
+        return fail(QStringLiteral("В папке версии есть дополнительные данные: %1. Удаление или переустановка отменены; сохраните данные отдельно.").arg(relative));
+    }
+    return true;
+}
 bool verifyDir(const QString &dir, const QString &tag, QString *exe, QString *error) {
     auto fail = [error](const QString &e) { if (error) *error = e; return false; };
     if (!noLinks(dir)) return fail(QStringLiteral("Каталог версии отсутствует или содержит ссылку"));
@@ -213,6 +250,7 @@ bool InstallStore::install(const Release &release, const QString &archive, QStri
     QString check; if (!verifyDir(stage, release.tag, nullptr, &check)) return fail(QStringLiteral("Ошибка проверки staging: ") + check);
     if (cancel && cancel->load()) return fail(QStringLiteral("Установка отменена"));
     const bool hadOld = QFileInfo::exists(target);
+    if (hadOld && !onlyManagedFiles(target, release.tag, error)) return false;
     if (hadOld && (!noLinks(target) || !QDir().rename(target, backup))) return fail(QStringLiteral("Не удалось сохранить старую версию; возможно, файлы заняты"));
     if (!QDir().rename(stage, target)) {
         if (hadOld && !QDir().rename(backup, target)) return fail(QStringLiteral("Не удалось заменить версию. Старые файлы сохранены в backup; требуется восстановление"));
@@ -232,9 +270,7 @@ bool InstallStore::removeVersion(const QString &tag, QString *error) const {
     if (!lock.tryLock()) return fail(QStringLiteral("Версия используется"));
     if (QFileInfo::exists(QDir(root_).filePath("backup/" + id)) || QFileInfo::exists(trash))
         return fail(QStringLiteral("Есть незавершённая операция; требуется ручное восстановление"));
-    if (!noLinks(target) || !QFileInfo(target).isDir()) return fail(QStringLiteral("Каталог версии недоступен или является ссылкой"));
-    QDirIterator it(target, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
-    while (it.hasNext()) if (badLink(it.next())) return fail(QStringLiteral("В версии обнаружена ссылка; удаление отменено"));
+    if (!QFileInfo(target).isDir() || !onlyManagedFiles(target, tag, error)) return false;
     if (!QDir().rename(target, trash)) return fail(QStringLiteral("Не удалось переместить версию для удаления"));
     if (!QDir(trash).removeRecursively()) return fail(QStringLiteral("Версия частично удалена; оставшиеся файлы находятся в games/trash"));
     if (error) error->clear();
