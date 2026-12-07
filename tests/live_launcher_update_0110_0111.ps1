@@ -126,7 +126,19 @@ try {
         Start-Sleep -Seconds 2
     }
     $original.Refresh()
-    if (!$updated -or !$original.HasExited -or $original.ExitCode -ne 0) { throw '0.1.10 did not complete the GitHub update and handoff within four minutes' }
+    if (!$updated -or !$original.HasExited -or $original.ExitCode -ne 0) {
+        $diagnostic = @()
+        $diagnostic += "exited=$($original.HasExited), code=$($original.ExitCode), pointer=$(Test-Path $pointer)"
+        $updatesDir = Join-Path $root '.launcher-updates'
+        if (Test-Path $updatesDir) { $diagnostic += ((Get-ChildItem $updatesDir -Recurse -Force | Select-Object -First 30 | ForEach-Object { $_.FullName.Replace($root, '') }) -join ',') }
+        try {
+            Add-Type -AssemblyName UIAutomationClient
+            $main = [System.Windows.Automation.AutomationElement]::FromHandle($original.MainWindowHandle)
+            $children = $main.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            foreach ($child in $children) { if ($child.Current.Name) { $diagnostic += $child.Current.Name } }
+        } catch { $diagnostic += "UIA failed: $($_.Exception.Message)" }
+        throw ('0.1.10 update did not finish: ' + ($diagnostic -join ' | '))
+    }
     if ((Get-FileHash -Algorithm SHA256 $target).Hash -ne (Get-FileHash -Algorithm SHA256 $expectedExe).Hash) { throw 'Running updated executable differs from the published ZIP' }
     if ((Get-FileHash -Algorithm SHA256 $oldExe).Hash -ne $oldHash) { throw 'Original executable was modified' }
     foreach ($file in @($gameFile, $worldFile)) {
