@@ -4,12 +4,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      upload_approved_011:
-        type: boolean
-        default: false
-      live_update_010_011:
-        type: boolean
-        default: false
       live_update_018_019:
         type: boolean
         default: false
@@ -32,7 +26,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.live_update_013_014 && !inputs.live_update_014_015 && !inputs.live_update_015_016 && !inputs.live_update_016_017 && !inputs.live_update_017_018 && !inputs.live_update_018_019 && !inputs.upload_approved_011 && !inputs.live_update_010_011)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.live_update_013_014 && !inputs.live_update_014_015 && !inputs.live_update_015_016 && !inputs.live_update_016_017 && !inputs.live_update_017_018 && !inputs.live_update_018_019)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -130,8 +124,11 @@ jobs:
       - name: Exercise launcher self-update handoff on Windows
         shell: pwsh
         run: |
-          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.11-windows-x64.zip).Path
-          $root = (Resolve-Path build/package-check).Path
+          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.12-windows-x64.zip).Path
+          # Include a long, realistic user directory; a short CI checkout path
+          # previously missed MAX_PATH errors after the versioned rename.
+          $root = Join-Path $env:RUNNER_TEMP ('voxgie-update-check-' + [guid]::NewGuid().ToString('N'))
+          Copy-Item build/package-check $root -Recurse
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           $oldPreference = $ErrorActionPreference
           $ErrorActionPreference = 'Continue'
@@ -148,8 +145,8 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: |
-            build/VoxGie-Launcher-0.1.11-windows-x64.zip
-            build/VoxGie-Launcher-0.1.11-windows-x64.zip.sha256
+            build/VoxGie-Launcher-0.1.12-windows-x64.zip
+            build/VoxGie-Launcher-0.1.12-windows-x64.zip.sha256
           if-no-files-found: error
 
   live-update-013-014:
@@ -173,61 +170,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./tests/live_launcher_update_014_015.ps1
-
-  upload-approved-011:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload_approved_011 && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
-    runs-on: windows-2022
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Verify approved run and empty matching draft
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sha = 'c59989db6e1922abc19f746f0e52b3a24445a357'
-          $run = gh run view 47906306771 --json headSha,conclusion,status | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.headSha -ne $sha -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'Run mismatch' }
-          $release = gh release view 0.1.11 --json isDraft,isPrerelease,targetCommitish,assets | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or !$release.isDraft -or $release.isPrerelease -or $release.targetCommitish -ne $sha -or @($release.assets).Count -ne 0) { throw 'Draft mismatch or not empty' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: VoxGie-Launcher-experimental-windows-x64
-          path: package
-          run-id: 47906306771
-          github-token: ${{ github.token }}
-      - name: Validate and upload without overwriting
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $zip = 'package/VoxGie-Launcher-0.1.11-windows-x64.zip'
-          $sum = "$zip.sha256"
-          $expected = (Get-Content $sum -Raw).Trim().Split(' ')[0].ToLowerInvariant()
-          if ($expected -ne (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()) { throw 'Artifact checksum mismatch' }
-          gh release upload 0.1.11 $zip $sum
-          if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed' }
-  live-update-010-011:
-    if: github.event_name == 'workflow_dispatch' && inputs.live_update_010_011 && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Test real released updater and consent over GitHub
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          try { & ./tests/live_launcher_update_0110_0111.ps1 }
-          catch {
-            $message = $_.Exception.ToString() -replace '[\r\n]+', ' '
-            Write-Output "::error title=Live update consent test::$message"
-            exit 1
-          }
 
   live-update-018-019:
     if: github.event_name == 'workflow_dispatch' && inputs.live_update_018_019 && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'

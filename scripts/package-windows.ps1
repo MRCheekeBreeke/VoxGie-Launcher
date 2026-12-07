@@ -1,9 +1,10 @@
 $ErrorActionPreference = 'Stop'
 Write-Output '::notice::Packaging started'
-$version = '0.1.11'
+$version = '0.1.12'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $root
 $stage = Join-Path $root 'build/package'
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item 'build/Release/VoxGieLauncher.exe' $stage
 # Explorer must be able to extract the embedded application icon.
@@ -40,16 +41,33 @@ if ($sha -ne '6460660324c1fbe608af6d1ab029321de4d713baf1eb143f2000ec41fb7e5483')
 & tar -xzf $source -C 'build'
 if ($LASTEXITCODE -ne 0) { throw 'Qt source extraction failed' }
 $qt = Join-Path $root 'build/qtbase-c07c2d5a527a644d36e7853d55132ae38921682f'
-Copy-Item "$qt/LICENSES" "$stage/licenses/Qt-LICENSES" -Recurse
+# Retain every license and attribution, but keep deployed names short: older
+# launchers verify releases under a long hashed directory and Windows can reject
+# a path exceeding MAX_PATH even though extraction into staging succeeded.
+$qtLicenses = Join-Path $stage 'licenses/Qt-LICENSES'
+New-Item -ItemType Directory -Force $qtLicenses | Out-Null
+$licenseIndex = @(); $licenseNumber = 0
+Get-ChildItem "$qt/LICENSES" -File | Sort-Object Name | ForEach-Object {
+    $original = $_.Name
+    $destinationName = $original
+    if ($destinationName.Length -gt 40) { $licenseNumber++; $destinationName = 'long-license-' + $licenseNumber.ToString('D4') + '.txt' }
+    Copy-Item $_.FullName (Join-Path $qtLicenses $destinationName)
+    $licenseIndex += "$destinationName`t$original"
+}
+$licenseIndex | Set-Content -Encoding utf8 (Join-Path $qtLicenses 'INDEX.txt')
 $thirdparty = Join-Path $qt 'src/3rdparty'
+$noticesDir = Join-Path $stage 'licenses/Qt-notices'
+New-Item -ItemType Directory -Force $noticesDir | Out-Null
+$noticeIndex = @(); $noticeNumber = 0
 Get-ChildItem $thirdparty -File -Recurse | Where-Object {
     $_.Name -match '^(LICENSE|COPYING|NOTICE|README)(\.|$)' -or $_.Name -eq 'qt_attribution.json' -or $_.Name -like '*.license'
-} | ForEach-Object {
+} | Sort-Object FullName | ForEach-Object {
     $relative = $_.FullName.Substring($thirdparty.Length).TrimStart([char[]]@([char]92, [char]47))
-    $destination = Join-Path "$stage/licenses/Qt-third-party" $relative
-    New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
-    Copy-Item $_.FullName $destination
+    $noticeNumber++; $destinationName = $noticeNumber.ToString('D5') + '.txt'
+    Copy-Item $_.FullName (Join-Path $noticesDir $destinationName)
+    $noticeIndex += "$destinationName`t$relative"
 }
+$noticeIndex | Set-Content -Encoding utf8 (Join-Path $noticesDir 'INDEX.txt')
 foreach ($file in @('VoxGieLauncher.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','tls/qschannelbackend.dll','licenses/miniz.txt','licenses/Qt-LICENSES/LGPL-3.0-only.txt')) {
     if (!(Test-Path (Join-Path $stage $file) -PathType Leaf)) { throw "Package is missing $file" }
 }
