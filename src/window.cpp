@@ -357,7 +357,7 @@ void Window::updateChangelog(const QString &tag) {
         text = found->body;
         if (found->bodyTruncated) text += QStringLiteral("\n\nОписание сокращено: превышен лимит размера.");
     }
-    const auto flags = QTextDocument::MarkdownDialectGitHub | QTextDocument::MarkdownNoHTML;
+    const auto flags = QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) | QTextDocument::MarkdownNoHTML;
     changelog_->document()->setMarkdown(text, flags);
     compactChangelog_->document()->setMarkdown(text, flags);
     changelog_->moveCursor(QTextCursor::Start); compactChangelog_->moveCursor(QTextCursor::Start);
