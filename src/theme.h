@@ -1,7 +1,8 @@
 #pragma once
 #include <QString>
 #include <QPair>
-inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
+#include <QColor>
+inline QString launcherTheme(const QString &theme = QStringLiteral("meadow"), bool dark = true) {
     QString style = QString::fromUtf8(R"QSS(
         QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #091619; color: #edf6f3; }
         QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #e2eeeb; }
@@ -91,5 +92,66 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         };
         for (const auto &c : colors) style.replace(QLatin1String(c.first), QLatin1String(c.second));
     }
+
+    // Each landscape has its own palette, in both dark and light variants.
+    struct Palette { const char *id, *darkPanel, *lightPanel, *darkAccent, *lightAccent; };
+    static const Palette palettes[] = {
+        {"meadow", "#112d28", "#edf8ef", "#83e5b9", "#246d4c"},
+        {"dusk",   "#342329", "#fff1e8", "#f2ba8f", "#95532e"},
+        {"night",  "#192238", "#eef0fc", "#b0c2ff", "#465a9e"},
+        {"winter", "#1d303b", "#edf8fc", "#a4d5f0", "#2c6e8e"},
+        {"cave",   "#1b3032", "#eaf8f6", "#93dfd1", "#236f67"},
+        {"coast",  "#163139", "#e8f8fa", "#87dbea", "#216e80"},
+        {"forest", "#20301f", "#f0f8e9", "#a7dd91", "#42702f"},
+        {"desert", "#392a21", "#fff4e5", "#efc08a", "#905a29"}
+    };
+    const Palette *p = &palettes[0];
+    for (const auto &candidate : palettes) if (theme == QLatin1String(candidate.id)) { p = &candidate; break; }
+    const QColor panel(dark ? p->darkPanel : p->lightPanel);
+    const QColor accent(dark ? p->darkAccent : p->lightAccent);
+    const auto rgba = QStringLiteral("rgba(%1, %2, %3, 238)").arg(panel.red()).arg(panel.green()).arg(panel.blue());
+    const auto dialog = panel.name();
+    const auto surface = (dark ? panel.lighter(135) : panel.darker(104)).name();
+    const auto hover = (dark ? panel.lighter(165) : panel.darker(110)).name();
+    const auto border = (dark ? panel.lighter(210) : panel.darker(135)).name();
+    const auto fg = dark ? QStringLiteral("#eef7f3") : QStringLiteral("#172c2b");
+    const auto muted = dark ? QStringLiteral("#c2d5ce") : QStringLiteral("#405c56");
+    const auto disabled = dark ? QStringLiteral("#8ca49e") : QStringLiteral("#748984");
+    QString variant = QString::fromUtf8(R"QSS(
+        QDialog#settingsDialog, QDialog#changelogDialog, QMessageBox { background: @dialog@; }
+        QFrame#launchCard, QFrame#changelogPanel { background: @panel@; border: 1px solid @border@; }
+        QWidget#whatsNewCard { background: @surface@; border: 1px solid @border@; }
+        QFrame#launchCard QLabel, QFrame#changelogPanel QLabel, QDialog QLabel, QMessageBox QLabel { color: @fg@; }
+        QLabel#cardTitle, QLabel#sectionTitle { color: @fg@; }
+        QLabel#selectedStatus, QLabel#statusText, QLabel#fieldLabel, QLabel#muted { color: @muted@; }
+        QLabel#eyebrow { color: @accent@; }
+        QTextBrowser { color: @fg@; }
+        QCheckBox { color: @fg@; spacing: 8px; padding: 4px 0; }
+        QCheckBox:disabled { color: @disabled@; }
+        QTabWidget::pane { background: @dialog@; border: 1px solid @border@; }
+        QTabBar::tab { background: @surface@; color: @fg@; border: 1px solid @border@; }
+        QTabBar::tab:selected { background: @hover@; color: @fg@; }
+        QPushButton, QPushButton#quiet { background: @surface@; color: @fg@; border: 1px solid @border@; }
+        QPushButton:hover, QPushButton#quiet:hover { background: @hover@; }
+        QPushButton:disabled { color: @disabled@; background: @surface@; border-color: @border@; }
+        QPushButton#primary { background: @accent@; color: @accentText@; border: 1px solid @accent@; }
+        QPushButton#primary:hover { background: @accentHover@; }
+        QPushButton#primary:disabled { background: @surface@; color: @disabled@; border-color: @border@; }
+        QComboBox, QLineEdit { background: @surface@; color: @fg@; border: 1px solid @border@; }
+        QComboBox QAbstractItemView { background: @dialog@; color: @fg@; selection-background-color: @hover@; border: 1px solid @border@; }
+        QTableWidget { color: @fg@; alternate-background-color: @surface@; selection-background-color: @hover@; selection-color: @fg@; }
+        QTableWidget::item:selected { background: @hover@; color: @fg@; }
+        QHeaderView::section { background: @surface@; color: @muted@; border-bottom: 1px solid @border@; }
+        QScrollBar:vertical { background: @surface@; }
+        QScrollBar::handle:vertical { background: @border@; }
+        QProgressBar { background: @surface@; color: @fg@; }
+        QProgressBar::chunk { background: @accent@; }
+    )QSS");
+    variant.replace("@dialog@", dialog).replace("@panel@", rgba).replace("@surface@", surface)
+        .replace("@hover@", hover).replace("@border@", border).replace("@fg@", fg).replace("@muted@", muted)
+        .replace("@disabled@", disabled).replace("@accent@", accent.name())
+        .replace("@accentText@", dark ? QStringLiteral("#102820") : QStringLiteral("#ffffff"))
+        .replace("@accentHover@", (dark ? accent.lighter(115) : accent.darker(115)).name());
+    style += variant;
     return style;
 }

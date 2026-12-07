@@ -27,6 +27,7 @@ private:
     void populate();
     void updateInstallControls();
     void updateChangelog(const QString &tag);
+    void updateChangelogVisibility();
     void offerLauncherUpdate(const Release &release);
     void installSelected();
     void playSelected();
@@ -60,6 +61,8 @@ private:
     QWidget *changelogPanel_ = nullptr;
     QPushButton *changelogButton_ = nullptr;
     bool catalogFromCache_ = true;
+    bool darkTheme_ = true;
+    bool showChangelog_ = true;
     QPushButton *checkUpdate_;
     QPushButton *refresh_;
     QPushButton *cancel_;

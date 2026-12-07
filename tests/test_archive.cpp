@@ -224,11 +224,14 @@ private slots:
     void config() {
         QTemporaryDir temp; QVERIFY(temp.isValid()); QString root, error;
         DataConfig config(temp.filePath("config/launcher.json")); auto fallback = temp.filePath("default");
-        QString theme, seenNotes;
-        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow")); QVERIFY(seenNotes.isEmpty());
+        QString theme, seenNotes; bool dark = false, show = false;
+        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(dark); QVERIFY(show); QCOMPARE(root, fallback); QCOMPARE(theme, QString("meadow")); QVERIFY(seenNotes.isEmpty());
         QVERIFY(!config.saveSeenNotes(fallback, "1.0.0/../unsafe", &error));
         QVERIFY(config.saveSeenNotes(fallback, "0.1.4", &error));
         QVERIFY(config.saveTheme(fallback, "night", &error));
+        QVERIFY(config.saveAppearance(fallback, false, false, &error));
+        QVERIFY(config.saveSeenNotes(fallback, "0.1.4", &error));
+        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(!dark); QVERIFY(!show);
         QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("night"));
         QVERIFY(!config.saveTheme(fallback, "untrusted", &error));
         for (const QString &next : {QString("winter"), QString("cave"), QString("coast"), QString("forest"), QString("desert"), QString("night")}) {
@@ -237,7 +240,15 @@ private slots:
         }
         const auto selected = temp.filePath(QString::fromUtf8("данные с пробелами"));
         QVERIFY2(config.save(selected, &error), qPrintable(error)); QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes)); QCOMPARE(root, selected); QCOMPARE(theme, QString("night")); QCOMPARE(seenNotes, QString("0.1.4"));
+        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(!dark); QVERIFY(!show);
         const auto path = temp.filePath("config/launcher.json");
+        // Existing pre-appearance configurations default to visible changelog and dark mode.
+        QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","theme":"dusk"})"));
+        QVERIFY(config.load(fallback, &root, &error, &theme, &seenNotes, &dark, &show)); QVERIFY(dark); QVERIFY(show); QCOMPARE(theme, QString("dusk"));
+        QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","dark_theme":"yes"})"));
+        QVERIFY(!config.load(fallback, &root, &error)); QVERIFY(!config.saveAppearance(fallback, true, true, &error));
+        QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","show_changelog":null})"));
+        QVERIFY(!config.load(fallback, &root, &error)); QVERIFY(!config.saveAppearance(fallback, true, true, &error));
         QVERIFY(writeBytes(path, R"({"version":1,"data_root":"/valid","seen_notes":false})"));
         QVERIFY(!config.load(fallback, &root, &error));
         QVERIFY(!config.saveSeenNotes(fallback, "0.1.4", &error));

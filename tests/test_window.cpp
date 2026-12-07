@@ -2,8 +2,11 @@
 #include "installstore.h"
 #include "cache.h"
 #include "hero.h"
+#include "theme.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QSet>
 #include <QDateTime>
 #include <QDir>
 #include <QDesktopServices>
@@ -94,6 +97,15 @@ private slots:
         auto *themes = window.findChild<QComboBox *>("themeChoice"); QVERIFY(themes);
         auto *hero = static_cast<HeroBanner *>(window.findChild<QWidget *>("heroBanner")); QVERIFY(hero);
         QCOMPARE(themes->count(), 8); QCOMPARE(hero->theme(), QString("meadow"));
+        auto *dark = window.findChild<QCheckBox *>("darkThemeChoice"); QVERIFY(dark && dark->isChecked());
+        auto *showChanges = window.findChild<QCheckBox *>("showChangelogChoice"); QVERIFY(showChanges && showChanges->isChecked());
+        QSet<QString> darkPalettes, lightPalettes;
+        for (int i = 0; i < themes->count(); ++i) {
+            const auto id = themes->itemData(i).toString();
+            darkPalettes.insert(launcherTheme(id, true)); lightPalettes.insert(launcherTheme(id, false));
+            QVERIFY(launcherTheme(id, true) != launcherTheme(id, false));
+        }
+        QCOMPARE(darkPalettes.size(), 8); QCOMPARE(lightPalettes.size(), 8);
         auto initialStyle = window.styleSheet(); themes->setCurrentIndex(1);
         QCOMPARE(hero->theme(), QString("dusk")); QVERIFY(window.styleSheet() != initialStyle);
         themes->setCurrentIndex(2); QCOMPARE(hero->theme(), QString("night"));
@@ -142,6 +154,17 @@ private slots:
         const auto *card = window.findChild<QWidget *>("launchCard");
         QVERIFY(card->geometry().bottom() <= window.centralWidget()->height());
         window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isVisible()); QVERIFY(openChanges->isHidden());
+        const auto darkStyle = window.styleSheet(); dark->setChecked(false); QVERIFY(window.styleSheet() != darkStyle);
+        showChanges->setChecked(false); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isHidden()); QVERIFY(openChanges->isHidden());
+        window.resize(700, 650); QCoreApplication::processEvents(); QVERIFY(openChanges->isHidden());
+        { Window restored(nullptr, false, temp.filePath("launcher"));
+          QVERIFY(!restored.findChild<QCheckBox *>("darkThemeChoice")->isChecked());
+          QVERIFY(!restored.findChild<QCheckBox *>("showChangelogChoice")->isChecked());
+          QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("desert"));
+          restored.show(); restored.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(restored.findChild<QWidget *>("changelogPanel")->isHidden()); }
+        showChanges->setChecked(true); QVERIFY(openChanges->isVisible());
+        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isVisible());
+        dark->setChecked(true); QCOMPARE(window.styleSheet(), darkStyle);
         window.close();
         QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
         QDir(data).removeRecursively();

@@ -24,6 +24,7 @@
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QLineEdit>
 #include <QDialog>
 #include <QTabWidget>
@@ -57,12 +58,12 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
     config_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("launcher.json")) {
     const auto defaultRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    QString configError, theme = QStringLiteral("meadow"), seenNotes; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme, &seenNotes);
+    QString configError, theme = QStringLiteral("meadow"), seenNotes; configOk_ = config_.load(defaultRoot, &dataRoot_, &configError, &theme, &seenNotes, &darkTheme_, &showChangelog_);
     if (!configOk_) dataRoot_ = defaultRoot;
     launcherDir_ = launcherDir.isEmpty() ? SelfUpdate::rootForExecutable(QCoreApplication::applicationDirPath()) : launcherDir;
     setWindowTitle(QStringLiteral("VoxGie Launcher"));
     resize(1100, 720); setMinimumSize(600, 520);
-    setStyleSheet(launcherTheme(theme));
+    setStyleSheet(launcherTheme(theme, darkTheme_));
     auto label = [](const QString &text, const char *name) {
         auto *l = new QLabel(text); l->setObjectName(name); l->setWordWrap(true); return l;
     };
@@ -122,7 +123,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     auto *closeChangelog = new QPushButton(QStringLiteral("Закрыть")); compactLayout->addWidget(closeChangelog, 0, Qt::AlignRight);
     connect(changelogButton_, &QPushButton::clicked, changelogDialog, &QDialog::show);
     connect(closeChangelog, &QPushButton::clicked, changelogDialog, &QDialog::hide);
-    changelogPanel_->setVisible(width() >= 900); changelogButton_->setVisible(width() < 900);
+    updateChangelogVisibility();
     auto *footer = new QHBoxLayout;
     updateStatus_ = label(QStringLiteral("Лаунчер %1 · автообновление").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "updateStatus"); updateStatus_->setTextFormat(Qt::PlainText);
     footer->addWidget(updateStatus_, 1); canvas->addLayout(footer);
@@ -164,6 +165,10 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     themeChoice->addItem(QStringLiteral("Светящаяся пещера"), QStringLiteral("cave")); themeChoice->addItem(QStringLiteral("Побережье 0.0.6"), QStringLiteral("coast"));
     themeChoice->addItem(QStringLiteral("Лес 0.0.6"), QStringLiteral("forest")); themeChoice->addItem(QStringLiteral("Пустыня 0.0.6"), QStringLiteral("desert"));
     themeChoice->setCurrentIndex(qMax(0, themeChoice->findData(theme))); themeChoice->setEnabled(configOk_); appearanceLayout->addWidget(themeChoice);
+    auto *darkChoice = new QCheckBox(QStringLiteral("Тёмная тема")); darkChoice->setObjectName("darkThemeChoice");
+    darkChoice->setChecked(darkTheme_); darkChoice->setEnabled(configOk_); appearanceLayout->addWidget(darkChoice);
+    auto *showChanges = new QCheckBox(QStringLiteral("Показывать изменения выбранной версии")); showChanges->setObjectName("showChangelogChoice");
+    showChanges->setChecked(showChangelog_); showChanges->setEnabled(configOk_); appearanceLayout->addWidget(showChanges);
     checkUpdate_ = new QPushButton(QStringLiteral("Проверить обновление лаунчера")); checkUpdate_->setObjectName("checkUpdate"); appearanceLayout->addWidget(checkUpdate_);
     auto *notes = new QWidget; notes->setObjectName("whatsNewCard"); auto *notesLayout = new QVBoxLayout(notes);
     notesLayout->addWidget(label(QStringLiteral("ЧТО НОВОГО  /  %1").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "eyebrow"));
@@ -208,8 +213,22 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
             QMessageBox::warning(this, QStringLiteral("Оформление"), QStringLiteral("Не удалось сохранить тему: ") + error);
             return;
         }
-        hero->setTheme(theme); setStyleSheet(launcherTheme(theme));
+        hero->setTheme(theme); setStyleSheet(launcherTheme(theme, darkTheme_));
     });
+    auto saveAppearance = [this, darkChoice, showChanges, hero, defaultRoot, changelogDialog] {
+        const bool dark = darkChoice->isChecked(), show = showChanges->isChecked(); QString error;
+        if (!config_.saveAppearance(defaultRoot, dark, show, &error)) {
+            const QSignalBlocker darkBlock(darkChoice), showBlock(showChanges);
+            darkChoice->setChecked(darkTheme_); showChanges->setChecked(showChangelog_);
+            QMessageBox::warning(this, QStringLiteral("Оформление"), QStringLiteral("Не удалось сохранить настройки: ") + error);
+            return;
+        }
+        darkTheme_ = dark; showChangelog_ = show;
+        setStyleSheet(launcherTheme(hero->theme(), darkTheme_)); updateChangelogVisibility();
+        if (!showChangelog_) changelogDialog->hide();
+    };
+    connect(darkChoice, &QCheckBox::toggled, this, [saveAppearance](bool) { saveAppearance(); });
+    connect(showChanges, &QCheckBox::toggled, this, [saveAppearance](bool) { saveAppearance(); });
     connect(install_, &QPushButton::clicked, this, &Window::installSelected);
     connect(play_, &QPushButton::clicked, this, &Window::playSelected);
     connect(chooseData_, &QPushButton::clicked, this, &Window::chooseDataRoot);
@@ -339,10 +358,13 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
 }
 void Window::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
-    if (changelogPanel_ && changelogButton_) {
-        const bool wide = event->size().width() >= 900;
-        changelogPanel_->setVisible(wide); changelogButton_->setVisible(!wide);
-    }
+    updateChangelogVisibility();
+}
+void Window::updateChangelogVisibility() {
+    if (!changelogPanel_ || !changelogButton_) return;
+    const bool wide = width() >= 900;
+    changelogPanel_->setVisible(showChangelog_ && wide);
+    changelogButton_->setVisible(showChangelog_ && !wide);
 }
 void Window::updateChangelog(const QString &tag) {
     QString text;
