@@ -34,9 +34,29 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $output = & cmake --build build --config Release --parallel 2>&1 | Out-String
+          $exit = $LASTEXITCODE
+          Write-Output $output
+          if ($exit -ne 0) {
+            $details = (($output -split "`n") | Where-Object { $_ -match 'error (C[0-9]+|:)' } | Select-Object -First 8) -join ' | '
+            Write-Output "::error title=Build diagnostics::$details"
+            exit $exit
+          }
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $output = & ctest --test-dir build -C Release --output-on-failure 2>&1 | Out-String
+          $exit = $LASTEXITCODE
+          Write-Output $output
+          if ($exit -ne 0) {
+            $details = (($output -split "`n") | Where-Object { $_ -match 'FAIL!|Loc:|Failed|Error' } | Select-Object -First 8) -join ' | '
+            Write-Output "::error title=Test diagnostics::$details"
+            exit $exit
+          }
       - name: Smoke test actual game release (separate from offline tests)
         shell: pwsh
         env:
