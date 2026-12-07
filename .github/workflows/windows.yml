@@ -4,9 +4,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      upload_approved_019:
-        type: boolean
-        default: false
       live_update_018_019:
         type: boolean
         default: false
@@ -29,7 +26,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.live_update_013_014 && !inputs.live_update_014_015 && !inputs.live_update_015_016 && !inputs.live_update_016_017 && !inputs.live_update_017_018 && !inputs.upload_approved_019 && !inputs.live_update_018_019)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.live_update_013_014 && !inputs.live_update_014_015 && !inputs.live_update_015_016 && !inputs.live_update_016_017 && !inputs.live_update_017_018 && !inputs.live_update_018_019)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -65,28 +62,6 @@ jobs:
             $details = (($output -split "`n") | Where-Object { $_ -match 'FAIL!|Loc:|Failed|Error' } | Select-Object -First 8) -join ' | '
             Write-Output "::error title=Test diagnostics::$details"
             exit $exit
-          }
-      - name: Capture appearance preview
-        shell: pwsh
-        run: |
-          $env:VOXGIE_TEST_SCREENSHOT = "$pwd/build/preview"
-          & build/Release/window_tests.exe
-          if ($LASTEXITCODE -ne 0) { throw 'UI preview failed' }
-      - name: Inspect dark preview
-        shell: pwsh
-        run: |
-          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/build/preview-dark.jpg"))
-          for ($i = 0; $i -lt $encoded.Length; $i += 3000) {
-            $chunk = $encoded.Substring($i, [Math]::Min(3000, $encoded.Length - $i))
-            Write-Output "::notice title=Dark $($i / 3000)::$chunk"
-          }
-      - name: Inspect light preview
-        shell: pwsh
-        run: |
-          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/build/preview-light.jpg"))
-          for ($i = 0; $i -lt $encoded.Length; $i += 3000) {
-            $chunk = $encoded.Substring($i, [Math]::Min(3000, $encoded.Length - $i))
-            Write-Output "::notice title=Light $($i / 3000)::$chunk"
           }
       - name: Smoke test actual game release (separate from offline tests)
         shell: pwsh
@@ -174,44 +149,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./tests/live_launcher_update_014_015.ps1
 
-  upload-approved-019:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload_approved_019 && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
-    runs-on: windows-2022
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Verify approved run and empty matching draft
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sha = '95a559049d04f866f0df8e77dfc09e3600e432b7'
-          $run = gh run view 47868008573 --json headSha,conclusion,status | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.headSha -ne $sha -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'Run mismatch' }
-          $release = gh release view 0.1.9 --json isDraft,isPrerelease,targetCommitish,assets | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or !$release.isDraft -or $release.isPrerelease -or $release.targetCommitish -ne $sha -or @($release.assets).Count -ne 0) { throw 'Draft mismatch or not empty' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: VoxGie-Launcher-experimental-windows-x64
-          path: package
-          run-id: 47868008573
-          github-token: ${{ github.token }}
-      - name: Validate and upload without overwriting
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $zip = 'package/VoxGie-Launcher-0.1.9-windows-x64.zip'
-          $sum = "$zip.sha256"
-          $expected = (Get-Content $sum -Raw).Trim().Split(' ')[0].ToLowerInvariant()
-          if ($expected -ne (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()) { throw 'Artifact checksum mismatch' }
-          gh release upload 0.1.9 $zip $sum
-          if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed' }
   live-update-018-019:
     if: github.event_name == 'workflow_dispatch' && inputs.live_update_018_019 && github.repository == 'MRCheekeBreeke/VoxGie-Launcher' && github.ref == 'refs/heads/arena/225a994f-voxgie-launcher'
     runs-on: windows-2022
