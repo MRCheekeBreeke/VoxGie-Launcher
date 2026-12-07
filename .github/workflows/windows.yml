@@ -46,8 +46,17 @@ jobs:
             if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing official ZIP/digest for $tag" }
             gh release download $tag -R MRCheekeBreeke/VoxGie -p $name -D build/smoke
             if ($LASTEXITCODE -ne 0) { throw "Game ZIP download failed for $tag" }
-            & build/Release/real_game_smoke.exe "build/smoke/$name" $asset[0].digest "$($asset[0].size)" $tag
-            if ($LASTEXITCODE -ne 0) { throw "Real game smoke failed for $tag" }
+            $oldPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $result = & build/Release/real_game_smoke.exe "build/smoke/$name" $asset[0].digest "$($asset[0].size)" $tag 2>&1 | Out-String
+            $exit = $LASTEXITCODE
+            $ErrorActionPreference = $oldPreference
+            Write-Output $result
+            if ($exit -ne 0) {
+              $message = $result -replace '[\r\n]+', ' '
+              Write-Output "::error title=Game smoke $tag exit $exit::$message"
+              throw "Real game smoke failed for $tag ($exit)"
+            }
           }
       - name: Build experimental package and verify required files
         shell: pwsh
