@@ -82,6 +82,11 @@ private slots:
         QVector<Release> r; QString e;
         QVERIFY2(parseReleases(a, &r, &e), qPrintable(e));
         QCOMPARE(r.size(), 2); QCOMPARE(r[0].tag, QString("1.0")); QCOMPARE(r[1].tag, QString("0.0.3a")); QVERIFY(r[1].prerelease);
+        auto withBody = release("body"); withBody.insert("body", QStringLiteral("## Новое\n- Исправление"));
+        QVERIFY(parseReleases({withBody}, &r, &e)); QCOMPARE(r[0].body, QStringLiteral("## Новое\n- Исправление")); QVERIFY(!r[0].bodyTruncated);
+        withBody.insert("body", QJsonValue::Null); QVERIFY(parseReleases({withBody}, &r, &e)); QVERIFY(r[0].body.isEmpty());
+        withBody.insert("body", QString(140000, QLatin1Char('x'))); QVERIFY(parseReleases({withBody}, &r, &e)); QVERIFY(r[0].bodyTruncated); QCOMPARE(r[0].body.size(), 128 * 1024);
+        withBody.insert("body", 42); QVERIFY(!parseReleases({withBody}, &r, &e));
         auto bad = release("x", false, "not-a-date"); QVERIFY(!parseReleases({bad}, &r, &e));
         bad = release("x"); bad.remove("assets"); QVERIFY(!parseReleases({bad}, &r, &e));
         bad = release("x\nunsafe"); QVERIFY(!parseReleases({bad}, &r, &e));

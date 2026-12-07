@@ -14,6 +14,8 @@ struct Asset {
 struct Release {
     QString tag;
     QString name;
+    QString body;
+    bool bodyTruncated = false;
     QDateTime published;
     bool prerelease = false;
     QVector<Asset> assets;

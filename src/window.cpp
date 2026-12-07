@@ -27,6 +27,8 @@
 #include <QLineEdit>
 #include <QDialog>
 #include <QTabWidget>
+#include <QTextBrowser>
+#include <QTextDocument>
 #include <QFrame>
 #include <QToolButton>
 #include <QDateTime>
@@ -38,6 +40,18 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+
+
+// GitHub Markdown is untrusted: no local/remote images or automatic links.
+class ReleaseNotesBrowser final : public QTextBrowser {
+public:
+    explicit ReleaseNotesBrowser(QWidget *parent = nullptr) : QTextBrowser(parent) {
+        setOpenLinks(false); setOpenExternalLinks(false);
+        setAccessibleName(QStringLiteral("Изменения выбранной версии"));
+    }
+protected:
+    QVariant loadResource(int, const QUrl &) override { return {}; }
+};
 
 Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir) : QMainWindow(parent), client_(nullptr, this), launcherClient_(nullptr, this), downloader_(nullptr, this), launcherDownloader_(nullptr, this), game_(this),
     cache_(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("release-cache.json")),
@@ -77,8 +91,8 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     launchLayout->addWidget(versionChoice_);
     selectedVersion_ = label(QStringLiteral("—"), "selectedVersion"); selectedVersion_->hide(); launchLayout->addWidget(selectedVersion_);
     selectedStatus_ = label(QStringLiteral("Выберите версию"), "selectedStatus"); selectedStatus_->setTextFormat(Qt::PlainText); launchLayout->addWidget(selectedStatus_);
-    play_ = new QPushButton(QStringLiteral("Играть")); play_->setObjectName("primary"); play_->setAccessibleName(QStringLiteral("Запустить выбранную версию")); launchLayout->addWidget(play_);
-    install_ = new QPushButton(QStringLiteral("Установить версию")); install_->setObjectName("primary"); install_->setAccessibleName(QStringLiteral("Установить выбранную версию")); launchLayout->addWidget(install_);
+    play_ = new QPushButton(QStringLiteral("Играть")); play_->setObjectName("primary"); play_->setMinimumHeight(58); play_->setAccessibleName(QStringLiteral("Запустить выбранную версию")); launchLayout->addWidget(play_);
+    install_ = new QPushButton(QStringLiteral("Установить версию")); install_->setObjectName("primary"); install_->setMinimumHeight(58); install_->setAccessibleName(QStringLiteral("Установить выбранную версию")); launchLayout->addWidget(install_);
     auto *actions = new QHBoxLayout; actions->setSpacing(7);
     refresh_ = new QPushButton(QStringLiteral("Обновить")); refresh_->setObjectName("refreshList"); refresh_->setToolTip(QStringLiteral("Обновить список версий игры"));
     auto *openVersions = new QPushButton(QStringLiteral("Папка")); openVersions->setObjectName("openVersions"); openVersions->setToolTip(QStringLiteral("Открыть папку установленных версий"));
@@ -88,8 +102,27 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     status_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard); launchLayout->addWidget(status_);
     installProgress_ = new QProgressBar; installProgress_->setRange(0, 100); installProgress_->setValue(0); installProgress_->setTextVisible(false); launchLayout->addWidget(installProgress_);
     cancelInstall_ = new QPushButton(QStringLiteral("Отменить операцию")); cancelInstall_->setObjectName("quiet"); launchLayout->addWidget(cancelInstall_);
-    canvas->addWidget(launchCard, 0, Qt::AlignHCenter);
-    canvas->addStretch(2);
+    changelogButton_ = new QPushButton(QStringLiteral("Изменения версии")); changelogButton_->setObjectName("changelogButton");
+    launchLayout->addWidget(changelogButton_);
+    auto *mainRow = new QHBoxLayout; mainRow->setSpacing(16); mainRow->addStretch(1);
+    mainRow->addWidget(launchCard, 0, Qt::AlignVCenter);
+    changelogPanel_ = new QFrame; changelogPanel_->setObjectName("changelogPanel");
+    changelogPanel_->setMinimumWidth(290); changelogPanel_->setMaximumWidth(390);
+    auto *changeLayout = new QVBoxLayout(changelogPanel_); changeLayout->setContentsMargins(19, 18, 19, 18); changeLayout->setSpacing(8);
+    changeLayout->addWidget(label(QStringLiteral("ОБНОВЛЕНИЯ VOXGIE"), "eyebrow"));
+    changelogTitle_ = label(QStringLiteral("Изменения версии"), "cardTitle"); changeLayout->addWidget(changelogTitle_);
+    changelogSource_ = label(QStringLiteral("GitHub Releases"), "muted"); changeLayout->addWidget(changelogSource_);
+    changelog_ = new ReleaseNotesBrowser; changelog_->setObjectName("changelogText"); changeLayout->addWidget(changelog_, 1);
+    mainRow->addWidget(changelogPanel_, 1); mainRow->addStretch(1); canvas->addLayout(mainRow, 3);
+    canvas->addStretch(1);
+    auto *changelogDialog = new QDialog(this); changelogDialog->setObjectName("changelogDialog");
+    changelogDialog->setWindowTitle(QStringLiteral("Изменения VoxGie")); changelogDialog->resize(520, 560);
+    auto *compactLayout = new QVBoxLayout(changelogDialog);
+    compactChangelog_ = new ReleaseNotesBrowser; compactChangelog_->setObjectName("compactChangelogText"); compactLayout->addWidget(compactChangelog_);
+    auto *closeChangelog = new QPushButton(QStringLiteral("Закрыть")); compactLayout->addWidget(closeChangelog, 0, Qt::AlignRight);
+    connect(changelogButton_, &QPushButton::clicked, changelogDialog, &QDialog::show);
+    connect(closeChangelog, &QPushButton::clicked, changelogDialog, &QDialog::hide);
+    changelogPanel_->setVisible(width() >= 900); changelogButton_->setVisible(width() < 900);
     auto *footer = new QHBoxLayout;
     updateStatus_ = label(QStringLiteral("Лаунчер %1 · автообновление").arg(QStringLiteral(VOXGIE_LAUNCHER_VERSION)), "updateStatus"); updateStatus_->setTextFormat(Qt::PlainText);
     footer->addWidget(updateStatus_, 1); canvas->addLayout(footer);
@@ -196,6 +229,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     });
     connect(cancelInstall_, &QPushButton::clicked, this, [this] { if (downloader_.busy()) downloader_.cancel(); if (installCancel_) installCancel_->store(true); });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &Window::updateInstallControls);
+    launcherClient_.setObjectName("launcherUpdateClient");
     launcherClient_.setRepository(QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY));
     launcherClient_.setLatestOnly(true);
     checkUpdate_->setEnabled(!QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY).isEmpty());
@@ -218,16 +252,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
         if (QSysInfo::currentCpuArchitecture() != QStringLiteral("x86_64") || sizeof(void*) != 8) {
             checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Автообновление доступно только в Windows x64.")); return;
         }
-        Asset asset;
-        if (!selectLauncherAsset(available, QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY), &asset, &error) ||
-            !SelfUpdate::initialize(launcherDir_, &error)) {
-            checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление не начато: ") + error); return;
-        }
-        launcherUpdate_ = available;
-        if (!launcherDownloader_.startLauncher(available, QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY), SelfUpdate::temporaryDirectory(launcherDir_), &error)) {
-            checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Ошибка загрузки обновления: ") + error); return;
-        }
-        updateStatus_->setText(QStringLiteral("Загружаем обновление лаунчера %1…").arg(available.tag)); updateInstallControls();
+        offerLauncherUpdate(available);
 #endif
     });
     connect(&launcherDownloader_, &Downloader::progress, this, [this](qint64 done, qint64 total) {
@@ -260,7 +285,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     connect(&client_, &GithubClient::failed, this, [this](const QString &error) { networkBadge_->setText(QStringLiteral("СПИСОК НЕ ОБНОВЛЁН")); refresh_->setEnabled(true); cancel_->setEnabled(false); useCache(error); });
     connect(&client_, &GithubClient::completed, this, [this](QJsonArray raw, QVector<Release> releases) {
         networkBadge_->setText(QStringLiteral("СПИСОК ОБНОВЛЁН"));
-        refresh_->setEnabled(true); cancel_->setEnabled(false); releases_ = std::move(releases); populate();
+        refresh_->setEnabled(true); cancel_->setEnabled(false); catalogFromCache_ = false; releases_ = std::move(releases); populate();
         QString error; const auto now = QDateTime::currentDateTimeUtc();
         int visible = 0; for (const auto &r : releases_) if (isVisibleGameRelease(r.tag)) ++visible;
         QString text = visible == 0 ? QStringLiteral("Список релизов пуст.") : QStringLiteral("Получено релизов: %1.").arg(visible);
@@ -312,6 +337,56 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     if (!configOk_) QMessageBox::critical(this, QStringLiteral("Ошибка конфигурации"), configError);
     if (fetchOnStartup) { refresh_->click(); if (checkUpdate_->isEnabled()) checkUpdate_->click(); }
 }
+void Window::resizeEvent(QResizeEvent *event) {
+    QMainWindow::resizeEvent(event);
+    if (changelogPanel_ && changelogButton_) {
+        const bool wide = event->size().width() >= 900;
+        changelogPanel_->setVisible(wide); changelogButton_->setVisible(!wide);
+    }
+}
+void Window::updateChangelog(const QString &tag) {
+    QString text;
+    const Release *found = nullptr;
+    for (const auto &r : releases_) if (r.tag == tag) { found = &r; break; }
+    changelogTitle_->setText(tag.isEmpty() ? QStringLiteral("Изменения версии") : QStringLiteral("Версия %1").arg(tag));
+    changelogSource_->setText(found ? (catalogFromCache_ ? QStringLiteral("GitHub Releases · офлайн-кэш") : QStringLiteral("GitHub Releases")) : QStringLiteral("GitHub Releases"));
+    if (tag.isEmpty()) text = QStringLiteral("Выберите версию игры, чтобы увидеть её изменения.");
+    else if (!found) text = QStringLiteral("Для этой локальной версии описание недоступно в каталоге. Обновите список при подключении к сети.");
+    else if (found->body.trimmed().isEmpty()) text = QStringLiteral("Автор не добавил описание к этому релизу.");
+    else {
+        text = found->body;
+        if (found->bodyTruncated) text += QStringLiteral("\n\nОписание сокращено: превышен лимит размера.");
+    }
+    const auto flags = QTextDocument::MarkdownDialectGitHub | QTextDocument::MarkdownNoHTML;
+    changelog_->document()->setMarkdown(text, flags);
+    compactChangelog_->document()->setMarkdown(text, flags);
+    changelog_->moveCursor(QTextCursor::Start); compactChangelog_->moveCursor(QTextCursor::Start);
+}
+void Window::offerLauncherUpdate(const Release &available) {
+    if (findChild<QMessageBox *>(QStringLiteral("launcherUpdatePrompt"))) return;
+    updateStatus_->setText(QStringLiteral("Доступен лаунчер %1 · ожидаем подтверждения").arg(available.tag));
+    auto *prompt = new QMessageBox(QMessageBox::Question, QStringLiteral("Обновление лаунчера"),
+        QStringLiteral("Доступна новая версия лаунчера %1 (сейчас %2). Скачать и установить обновление?\n\nЛаунчер перезапустится после завершения игры и текущих операций.")
+            .arg(available.tag, QStringLiteral(VOXGIE_LAUNCHER_VERSION)), QMessageBox::Yes | QMessageBox::No, this);
+    prompt->setObjectName("launcherUpdatePrompt"); prompt->setTextFormat(Qt::PlainText);
+    prompt->setDefaultButton(QMessageBox::Yes); prompt->setAttribute(Qt::WA_DeleteOnClose);
+    connect(prompt, &QMessageBox::finished, this, [this, available](int answer) {
+        if (answer != QMessageBox::Yes) {
+            checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление %1 отложено. Можно проверить снова в настройках.").arg(available.tag)); return;
+        }
+        Asset asset; QString error;
+        if (!selectLauncherAsset(available, QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY), &asset, &error) ||
+            !SelfUpdate::initialize(launcherDir_, &error)) {
+            checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Обновление не начато: ") + error); return;
+        }
+        launcherUpdate_ = available;
+        if (!launcherDownloader_.startLauncher(available, QStringLiteral(VOXGIE_LAUNCHER_REPOSITORY), SelfUpdate::temporaryDirectory(launcherDir_), &error)) {
+            checkUpdate_->setEnabled(true); updateStatus_->setText(QStringLiteral("Ошибка загрузки обновления: ") + error); return;
+        }
+        updateStatus_->setText(QStringLiteral("Загружаем обновление лаунчера %1…").arg(available.tag)); updateInstallControls();
+    });
+    prompt->open();
+}
 void Window::populate() {
     QString previous;
     if (auto *item = table_->item(table_->currentRow(), 1)) previous = item->text();
@@ -356,7 +431,7 @@ void Window::populate() {
 void Window::useCache(const QString &reason) {
     QJsonArray raw; QDateTime fetched; QString error; QVector<Release> cached;
     if (cache_.load(&raw, &fetched, &error) && parseReleases(raw, &cached, &error)) {
-        releases_ = std::move(cached); populate();
+        catalogFromCache_ = true; releases_ = std::move(cached); populate();
         status_->setText(reason + QStringLiteral(". Офлайн-кэш от %1 UTC; сведения могут устареть.").arg(fetched.toString("yyyy-MM-dd HH:mm:ss")));
     } else {
         // Keep an already displayed list; do not silently present it as fresh.
@@ -393,6 +468,7 @@ void Window::updateInstallControls() {
     const bool legacy = installed && chosen.versionPath(tag) != InstallStore::portable(launcherDir_).versionPath(tag);
     const bool supported = isSupportedGameTag(tag);
     selectedVersion_->setText(tag.isEmpty() ? QStringLiteral("—") : tag);
+    updateChangelog(tag);
     selectedStatus_->setText(tag.isEmpty() ? QStringLiteral("Выберите версию в списке") :
         !supported ? (installed ? QStringLiteral("Установлена · совместимость не проверена") : QStringLiteral("Не установлена · совместимость не проверена")) :
         legacy ? QStringLiteral("Старая папка · доступна для запуска. Новая установка будет рядом с лаунчером.") :

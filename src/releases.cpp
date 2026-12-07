@@ -34,6 +34,14 @@ bool parseReleases(const QJsonArray &input, QVector<Release> *output, QString *e
         r.name = o.value("name").toString();
         if (r.name.isEmpty()) r.name = r.tag;
         if (!textOk(r.name, 300)) return fail(error, QStringLiteral("Некорректное имя релиза"));
+        const auto body = o.value("body");
+        if (!body.isUndefined() && !body.isNull() && !body.isString())
+            return fail(error, QStringLiteral("Некорректное описание релиза"));
+        // Descriptions are untrusted, and must not make the UI allocate indefinitely.
+        constexpr qsizetype maxBody = 128 * 1024;
+        r.body = body.toString();
+        r.bodyTruncated = r.body.size() > maxBody;
+        if (r.bodyTruncated) r.body.truncate(maxBody);
         r.published = QDateTime::fromString(o.value("published_at").toString(), Qt::ISODate);
         if (!r.published.isValid() || r.published.timeSpec() == Qt::LocalTime)
             return fail(error, QStringLiteral("Некорректная дата релиза"));

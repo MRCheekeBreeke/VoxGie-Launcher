@@ -14,6 +14,9 @@
 #include <QImage>
 #include <QDialog>
 #include <QTabWidget>
+#include <QTextBrowser>
+#include <QMessageBox>
+#include <QSysInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -58,7 +61,9 @@ private slots:
         QVERIFY(local(portable, "0.0.3a", true));
         QVERIFY(local(legacy, "0.0.2", false));
         ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
-        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.7", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
+        auto release3 = release("0.0.3a", true); release3.insert("body", QStringLiteral("## Исправления\n- Первая версия"));
+        auto release7 = release("0.0.7", false); release7.insert("body", QStringLiteral("## Новое\n- Второй список"));
+        QVERIFY2(cache.save({release("0.0.1", true), release3, release7}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
         QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-dusk.jpg").isNull(), "Dusk image cannot be decoded");
@@ -105,6 +110,14 @@ private slots:
         { Window restored(nullptr, false, temp.filePath("launcher")); QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("desert")); }
         auto *choice = window.findChild<QComboBox *>("versionChoice"); QVERIFY(choice);
         QCOMPARE(choice->count(), 3); QVERIFY(window.findChild<QWidget *>("launchCard"));
+        auto *changes = window.findChild<QTextBrowser *>("changelogText"); QVERIFY(changes); QVERIFY(!changes->openLinks()); QVERIFY(!changes->openExternalLinks());
+        auto *compactChanges = window.findChild<QTextBrowser *>("compactChangelogText"); QVERIFY(compactChanges);
+        choice->setCurrentIndex(choice->findData("0.0.3a")); QVERIFY(changes->toPlainText().contains(QStringLiteral("Первая версия")));
+        QCOMPARE(changes->toPlainText(), compactChanges->toPlainText());
+        choice->setCurrentIndex(choice->findData("0.0.2")); QVERIFY(changes->toPlainText().contains(QStringLiteral("недоступно")));
+        choice->setCurrentIndex(choice->findData("0.0.7")); QVERIFY(changes->toPlainText().contains(QStringLiteral("Второй список")));
+        QVERIFY(window.findChild<QLabel *>("changelogText") == nullptr);
+        for (auto *button : window.findChildren<QPushButton *>("primary")) QVERIFY(button->minimumHeight() >= 58);
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
         QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.7"));
@@ -123,13 +136,38 @@ private slots:
         QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверена")));
         search->clear(); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
         QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QPushButton *>("primary") && (window.findChildren<QPushButton *>("primary").at(0)->isVisible() || window.findChildren<QPushButton *>("primary").at(1)->isVisible()));
+        QVERIFY(window.findChild<QWidget *>("changelogPanel")->isHidden());
+        auto *openChanges = window.findChild<QPushButton *>("changelogButton"); QVERIFY(openChanges && openChanges->isVisible()); openChanges->click();
+        auto *changesDialog = window.findChild<QDialog *>("changelogDialog"); QVERIFY(changesDialog && changesDialog->isVisible()); changesDialog->hide();
         const auto *card = window.findChild<QWidget *>("launchCard");
         QVERIFY(card->geometry().bottom() <= window.centralWidget()->height());
-        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible());
+        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QWidget *>("changelogPanel")->isVisible()); QVERIFY(openChanges->isHidden());
         window.close();
         QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
         QDir(data).removeRecursively();
     }
+    void updateConfirmation() {
+#ifdef Q_OS_WIN
+        if (QSysInfo::currentCpuArchitecture() != QStringLiteral("x86_64") || sizeof(void*) != 8) QSKIP("Windows x64 only");
+        QTemporaryDir temp; QVERIFY(temp.isValid());
+        QCoreApplication::setOrganizationName("VoxGieWindowTest"); QCoreApplication::setApplicationName(QFileInfo(temp.path()).fileName());
+        Window window(nullptr, false, temp.filePath("launcher")); window.show();
+        auto *client = window.findChild<GithubClient *>("launcherUpdateClient"); QVERIFY(client);
+        Release release; release.tag = "99.0.0";
+        emit client->completed({}, {release});
+        auto *prompt = window.findChild<QMessageBox *>("launcherUpdatePrompt"); QVERIFY(prompt); QVERIFY(prompt->isVisible());
+        prompt->button(QMessageBox::No)->click(); QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(window.findChild<QLabel *>("updateStatus")->text().contains(QStringLiteral("отложено")));
+        QVERIFY(!QFileInfo::exists(temp.filePath("launcher/.launcher-updates")));
+        QVERIFY(window.findChild<QPushButton *>("checkUpdate")->isEnabled());
+        emit client->completed({}, {release}); prompt = window.findChild<QMessageBox *>("launcherUpdatePrompt"); QVERIFY(prompt);
+        prompt->button(QMessageBox::Yes)->click();
+        QVERIFY(window.findChild<QLabel *>("updateStatus")->text().contains(QStringLiteral("не начато")));
+        QVERIFY(!QFileInfo::exists(temp.filePath("launcher/.launcher-updates")));
+        window.close();
+#endif
+    }
+
 };
 QTEST_MAIN(WindowTests)
 #include "test_window.moc"

@@ -79,7 +79,7 @@ jobs:
       - name: Exercise launcher self-update handoff on Windows
         shell: pwsh
         run: |
-          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.7-windows-x64.zip).Path
+          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.8-windows-x64.zip).Path
           $root = (Resolve-Path build/package-check).Path
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           $oldPreference = $ErrorActionPreference
@@ -97,8 +97,8 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: |
-            build/VoxGie-Launcher-0.1.7-windows-x64.zip
-            build/VoxGie-Launcher-0.1.7-windows-x64.zip.sha256
+            build/VoxGie-Launcher-0.1.8-windows-x64.zip
+            build/VoxGie-Launcher-0.1.8-windows-x64.zip.sha256
           if-no-files-found: error
 
   live-update-013-014:

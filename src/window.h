@@ -14,15 +14,20 @@ class QPushButton;
 class QTableWidget;
 class QProgressBar;
 class QCloseEvent;
+class QResizeEvent;
+class QTextBrowser;
 class Window : public QMainWindow {
     Q_OBJECT
 public:
     explicit Window(QWidget *parent = nullptr, bool fetchOnStartup = true, const QString &launcherDir = {});
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 private:
     void populate();
     void updateInstallControls();
+    void updateChangelog(const QString &tag);
+    void offerLauncherUpdate(const Release &release);
     void installSelected();
     void playSelected();
     void chooseDataRoot();
@@ -48,6 +53,13 @@ private:
     QLabel *networkBadge_;
     QLabel *listCount_;
     QLabel *updateStatus_;
+    QLabel *changelogTitle_;
+    QLabel *changelogSource_;
+    QTextBrowser *changelog_;
+    QTextBrowser *compactChangelog_;
+    QWidget *changelogPanel_ = nullptr;
+    QPushButton *changelogButton_ = nullptr;
+    bool catalogFromCache_ = true;
     QPushButton *checkUpdate_;
     QPushButton *refresh_;
     QPushButton *cancel_;
