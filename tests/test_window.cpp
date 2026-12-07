@@ -126,7 +126,7 @@ private slots:
         const auto *card = window.findChild<QWidget *>("launchCard");
         QVERIFY(card->geometry().bottom() <= window.centralWidget()->height());
         window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible());
-        if (qEnvironmentVariableIsSet("VOXGIE_TEST_SCREENSHOT")) window.grab().save(qEnvironmentVariable("VOXGIE_TEST_SCREENSHOT"));
+        if (qEnvironmentVariableIsSet("VOXGIE_TEST_SCREENSHOT")) window.grab().scaled(800, 600, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(qEnvironmentVariable("VOXGIE_TEST_SCREENSHOT"), "JPEG", 45);
         window.close();
         QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
         QDir(data).removeRecursively();

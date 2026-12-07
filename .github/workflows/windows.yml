@@ -34,6 +34,14 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Capture UI test preview
+        shell: pwsh
+        run: |
+          $env:VOXGIE_TEST_SCREENSHOT = "$pwd/build/ui-preview.jpg"
+          & build/Release/window_tests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'UI preview test failed' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($env:VOXGIE_TEST_SCREENSHOT))
+          Write-Output "::notice title=UI preview::$encoded"
       - name: Smoke test actual game release (separate from offline tests)
         shell: pwsh
         env:
@@ -79,8 +87,17 @@ jobs:
           $zip = (Resolve-Path build/VoxGie-Launcher-0.1.7-windows-x64.zip).Path
           $root = (Resolve-Path build/package-check).Path
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-          & build/Release/launcher_update_smoke.exe $zip $root $hash
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher update handoff failed' }
+          $oldPreference = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          $result = & build/Release/launcher_update_smoke.exe $zip $root $hash 2>&1 | Out-String
+          $exit = $LASTEXITCODE
+          $ErrorActionPreference = $oldPreference
+          Write-Output $result
+          if ($exit -ne 0) {
+            $message = $result -replace '[\r\n]+', ' '
+            Write-Output "::error title=Launcher handoff exit $exit::$message"
+            throw 'Launcher update handoff failed'
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: VoxGie-Launcher-experimental-windows-x64
