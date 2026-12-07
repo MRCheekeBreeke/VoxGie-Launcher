@@ -231,7 +231,7 @@ private slots:
         QVERIFY(config.saveTheme(fallback, "night", &error));
         QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(root, fallback); QCOMPARE(theme, QString("night"));
         QVERIFY(!config.saveTheme(fallback, "untrusted", &error));
-        for (const QString &next : {QString("winter"), QString("cave"), QString("night")}) {
+        for (const QString &next : {QString("winter"), QString("cave"), QString("coast"), QString("forest"), QString("desert"), QString("night")}) {
             QVERIFY(config.saveTheme(fallback, next, &error));
             QVERIFY(config.load(fallback, &root, &error, &theme)); QCOMPARE(theme, next);
         }

@@ -56,13 +56,14 @@ private slots:
         QVERIFY(local(portable, "0.0.3a", true));
         QVERIFY(local(legacy, "0.0.2", false));
         ReleaseCache cache(QDir(data).filePath("release-cache.json")); QString error;
-        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.5", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
+        QVERIFY2(cache.save({release("0.0.1", true), release("0.0.3a", true), release("0.0.7", false)}, QDateTime::currentDateTimeUtc(), &error), qPrintable(error));
         QVERIFY2(!QImage(":/art/landscape.jpg").isNull(), "Bundled hero image cannot be decoded");
         QVERIFY2(!QImage(":/art/launcher-icon.png").isNull(), "Bundled icon cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-dusk.jpg").isNull(), "Dusk image cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-night.jpg").isNull(), "Night image cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-winter.jpg").isNull(), "Winter image cannot be decoded");
         QVERIFY2(!QImage(":/art/landscape-cave.jpg").isNull(), "Cave image cannot be decoded");
+        for (const auto &path : {":/art/landscape-v06-coast.jpg", ":/art/landscape-v06-desert.jpg", ":/art/landscape-v06-forest.jpg"}) QVERIFY2(!QImage(path).isNull(), path);
         Window window(nullptr, false, temp.filePath("launcher"));
         auto *notes = window.findChild<QWidget *>("whatsNewCard"); QVERIFY(notes); QVERIFY(!notes->isHidden());
         auto *dismiss = window.findChild<QPushButton *>("dismissNotes"); QVERIFY(dismiss); dismiss->click(); QVERIFY(notes->isHidden());
@@ -84,7 +85,7 @@ private slots:
         auto *selected = window.findChild<QLabel *>("selectedVersion"); QVERIFY(selected);
         auto *themes = window.findChild<QComboBox *>("themeChoice"); QVERIFY(themes);
         auto *hero = static_cast<HeroBanner *>(window.findChild<QWidget *>("heroBanner")); QVERIFY(hero);
-        QCOMPARE(themes->count(), 5); QCOMPARE(hero->theme(), QString("meadow"));
+        QCOMPARE(themes->count(), 8); QCOMPARE(hero->theme(), QString("meadow"));
         auto initialStyle = window.styleSheet(); themes->setCurrentIndex(1);
         QCOMPARE(hero->theme(), QString("dusk")); QVERIFY(window.styleSheet() != initialStyle);
         themes->setCurrentIndex(2); QCOMPARE(hero->theme(), QString("night"));
@@ -95,9 +96,14 @@ private slots:
         themes->setCurrentIndex(4); QCOMPARE(hero->theme(), QString("cave"));
         { Window restored(nullptr, false, temp.filePath("launcher"));
           QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("cave")); }
+        themes->setCurrentIndex(5); QCOMPARE(hero->theme(), QString("coast"));
+        themes->setCurrentIndex(6); QCOMPARE(hero->theme(), QString("forest"));
+        themes->setCurrentIndex(7); QCOMPARE(hero->theme(), QString("desert"));
+        { Window restored(nullptr, false, temp.filePath("launcher")); QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("desert")); }
+        QVERIFY(window.findChild<QPushButton *>("navVersions"));
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
-        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.5"));
+        QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.7"));
         filter->setCurrentIndex(1); QCOMPARE(table->rowCount(), 2); QVERIFY(!tags().contains("0.0.1"));
         filter->setCurrentIndex(2); QCOMPARE(tags(), QStringList{"0.0.3a"}); QCOMPARE(selected->text(), QString("0.0.3a"));
         filter->setCurrentIndex(3); QCOMPARE(table->rowCount(), 2); QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a"));
@@ -105,8 +111,8 @@ private slots:
         search->setText("0.0.3A"); QCOMPARE(tags(), QStringList{"0.0.3a"});
         search->setText("does not exist"); QCOMPARE(table->rowCount(), 0); QCOMPARE(selected->text(), QString::fromUtf8("—"));
         search->clear(); QCOMPARE(table->rowCount(), 2);
-        filter->setCurrentIndex(0); search->setText("0.0.5"); QCOMPARE(tags(), QStringList{"0.0.5"});
-        QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверен")));
+        filter->setCurrentIndex(0); search->setText("0.0.7"); QCOMPARE(tags(), QStringList{"0.0.7"});
+        QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверена")));
         search->clear(); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
         QVERIFY(window.findChild<QWidget *>("sidebar")->isHidden());
         window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(!window.findChild<QWidget *>("sidebar")->isHidden());

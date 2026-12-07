@@ -38,7 +38,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force build/smoke | Out-Null
-          foreach ($tag in @('0.0.3a', '0.0.4', '0.0.4a')) {
+          foreach ($tag in @('0.0.3a', '0.0.5', '0.0.6')) {
             $name = "VoxGie-$tag-windows-x64.zip"
             $release = gh api "repos/MRCheekeBreeke/VoxGie/releases/tags/$tag" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0) { throw "Game release API unavailable for $tag" }
@@ -61,7 +61,7 @@ jobs:
       - name: Exercise launcher self-update handoff on Windows
         shell: pwsh
         run: |
-          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.5-windows-x64.zip).Path
+          $zip = (Resolve-Path build/VoxGie-Launcher-0.1.6-windows-x64.zip).Path
           $root = (Resolve-Path build/package-check).Path
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           & build/Release/launcher_update_smoke.exe $zip $root $hash
@@ -70,8 +70,8 @@ jobs:
         with:
           name: VoxGie-Launcher-experimental-windows-x64
           path: |
-            build/VoxGie-Launcher-0.1.5-windows-x64.zip
-            build/VoxGie-Launcher-0.1.5-windows-x64.zip.sha256
+            build/VoxGie-Launcher-0.1.6-windows-x64.zip
+            build/VoxGie-Launcher-0.1.6-windows-x64.zip.sha256
           if-no-files-found: error
 
   live-update-013-014:

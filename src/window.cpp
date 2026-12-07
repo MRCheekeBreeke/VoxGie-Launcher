@@ -61,13 +61,12 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     brandText->addWidget(label(QStringLiteral("VoxGie"), "brand"));
     brandText->addWidget(label(QStringLiteral("ЛАУНЧЕР"), "brandSub"));
     brandRow->addLayout(brandText); brandRow->addStretch(); side->addLayout(brandRow);
-    side->addSpacing(54); side->addWidget(label(QStringLiteral("ПРОСТРАНСТВО"), "dim")); side->addSpacing(14);
-    auto *active = new QWidget; active->setObjectName("navActive"); auto *activeLayout = new QHBoxLayout(active);
-    activeLayout->setContentsMargins(15, 12, 15, 12);
-    activeLayout->addWidget(label(QStringLiteral("◈"), "navText")); activeLayout->addSpacing(8);
-    activeLayout->addWidget(label(QStringLiteral("Моя игра"), "navText")); activeLayout->addStretch(); side->addWidget(active);
-    side->addSpacing(29); side->addWidget(label(QStringLiteral("ТВОЙ МИР"), "dim")); side->addSpacing(12);
-    side->addWidget(label(QStringLiteral("Каждая версия — своё отдельное приключение."), "muted"));
+    side->addSpacing(42); side->addWidget(label(QStringLiteral("БИБЛИОТЕКА"), "dim")); side->addSpacing(12);
+    auto *navGame = new QPushButton(QStringLiteral("  ◈   Играть")); navGame->setObjectName("navGame"); side->addWidget(navGame);
+    side->addSpacing(8); auto *navVersions = new QPushButton(QStringLiteral("  ▦   Версии")); navVersions->setObjectName("navVersions"); side->addWidget(navVersions);
+    side->addSpacing(8); auto *navManage = new QPushButton(QStringLiteral("  ◇   Миры и файлы")); navManage->setObjectName("navManage"); side->addWidget(navManage);
+    side->addSpacing(28); side->addWidget(label(QStringLiteral("ТВОИ МИРЫ"), "eyebrow")); side->addSpacing(8);
+    side->addWidget(label(QStringLiteral("Версии и сохранения находятся отдельно."), "muted"));
     side->addStretch();
     side->addWidget(label(QStringLiteral("ВОКСЕЛЬНАЯ ВСЕЛЕННАЯ"), "eyebrow")); side->addSpacing(8);
     side->addWidget(label(QStringLiteral("Создавай. Исследуй. Возвращайся."), "muted")); side->addSpacing(20);
@@ -76,7 +75,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
 
     auto *scroll = new QScrollArea; scroll->setWidgetResizable(true); scroll->setFrameShape(QFrame::NoFrame);
     auto *content = new QWidget; content->setObjectName("mainContent");
-    auto *layout = new QVBoxLayout(content); layout->setContentsMargins(38, 30, 38, 30); layout->setSpacing(20);
+    auto *layout = new QVBoxLayout(content); layout->setContentsMargins(28, 22, 28, 26); layout->setSpacing(14);
     auto *top = new QHBoxLayout; auto *heading = new QVBoxLayout; heading->setSpacing(3);
     heading->addWidget(label(QStringLiteral("VOXGIE  /  ЛАУНЧЕР"), "eyebrow"));
     heading->addWidget(label(QStringLiteral("Твоё приключение"), "title"));
@@ -88,11 +87,14 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     themeRow->addWidget(label(QStringLiteral("ОФОРМЛЕНИЕ"), "eyebrow"));
     auto *themeChoice = new QComboBox; themeChoice->setObjectName("themeChoice");
     themeChoice->setAccessibleName(QStringLiteral("Тема оформления"));
-    themeChoice->addItem(QStringLiteral("Туманные луга · новый"), QStringLiteral("meadow"));
+    themeChoice->addItem(QStringLiteral("Луга"), QStringLiteral("meadow"));
     themeChoice->addItem(QStringLiteral("Закат"), QStringLiteral("dusk"));
     themeChoice->addItem(QStringLiteral("Звёздная ночь"), QStringLiteral("night"));
-    themeChoice->addItem(QStringLiteral("Снежный лес · новый"), QStringLiteral("winter"));
-    themeChoice->addItem(QStringLiteral("Светящаяся пещера · новый"), QStringLiteral("cave"));
+    themeChoice->addItem(QStringLiteral("Снежный лес"), QStringLiteral("winter"));
+    themeChoice->addItem(QStringLiteral("Светящаяся пещера"), QStringLiteral("cave"));
+    themeChoice->addItem(QStringLiteral("Побережье 0.0.6"), QStringLiteral("coast"));
+    themeChoice->addItem(QStringLiteral("Лес 0.0.6"), QStringLiteral("forest"));
+    themeChoice->addItem(QStringLiteral("Пустыня 0.0.6"), QStringLiteral("desert"));
     themeChoice->setCurrentIndex(qMax(0, themeChoice->findData(theme)));
     themeChoice->setEnabled(configOk_); themeRow->addWidget(themeChoice); themeRow->addStretch();
     layout->addLayout(themeRow);
@@ -104,7 +106,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     notesHeader->addStretch();
     auto *dismissNotes = new QPushButton(QStringLiteral("Понятно")); dismissNotes->setObjectName("dismissNotes");
     notesHeader->addWidget(dismissNotes); notesLayout->addLayout(notesHeader);
-    auto *notesBody = label(QStringLiteral("Новые пейзажи VoxGie · Поиск и фильтр установленных версий · Быстрый доступ к данным и управлению игрой."), "muted");
+    auto *notesBody = label(QStringLiteral("Новый интерфейс · Миры VoxGie 0.0.6 · Будущие версии доступны с предупреждением о непроверенной совместимости."), "muted");
     notesBody->setObjectName("whatsNewBody"); notesLayout->addWidget(notesBody);
     notes->setVisible(configOk_ && seenNotes != QStringLiteral(VOXGIE_LAUNCHER_VERSION));
     layout->addWidget(notes);
@@ -121,8 +123,8 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     heroLayout->addWidget(label(QStringLiteral("Твой мир.\nТвои правила."), "heroTitle"));
     heroLayout->addWidget(label(QStringLiteral("Маленькие блоки. Большие приключения."), "heroDescription")); heroLayout->addStretch();
     auto *chips = new QHBoxLayout; chips->setSpacing(8);
-    chips->addWidget(label(QStringLiteral("СВОЯ ВЕРСИЯ"), "heroChip")); chips->addWidget(label(QStringLiteral("СВОЙ МИР"), "heroChip")); chips->addStretch(); heroLayout->addLayout(chips);
-    layout->addWidget(hero);
+    chips->addWidget(label(QStringLiteral("ВОКСЕЛИ 10 СМ"), "heroChip")); chips->addWidget(label(QStringLiteral("СВОЙ МИР"), "heroChip")); chips->addStretch(); heroLayout->addLayout(chips);
+    // Added below the library so primary actions remain visible on small screens.
 
     cards_ = new QBoxLayout(QBoxLayout::LeftToRight); cards_->setSpacing(16);
     auto *versionsCard = new QWidget; versionsCard->setObjectName("card");
@@ -145,15 +147,17 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     table_->setMinimumHeight(210); table_->verticalHeader()->setDefaultSectionSize(48); table_->verticalHeader()->hide();
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    table_->setAccessibleName(QStringLiteral("Доступные версии игры"));
     versionsLayout->addWidget(table_, 1);
     auto *versionFooter = new QHBoxLayout;
     auto *dateHint = label(QStringLiteral("Сначала новые по дате публикации"), "dim"); versionFooter->addWidget(dateHint, 1);
     refresh_ = new QPushButton(QStringLiteral("Обновить список")); refresh_->setObjectName("quiet");
     cancel_ = new QPushButton(QStringLiteral("Отменить")); cancel_->setObjectName("quiet"); cancel_->setEnabled(false);
     versionFooter->addWidget(refresh_); versionFooter->addWidget(cancel_); versionsLayout->addLayout(versionFooter);
-    cards_->addWidget(versionsCard, 3);
+    // Place the play panel before the library on narrow windows.
 
-    auto *profile = new QWidget; profile->setObjectName("card");
+    auto *profile = new QWidget; profile->setObjectName("playCard");
     auto *profileLayout = new QVBoxLayout(profile); profileLayout->setContentsMargins(22, 20, 22, 20); profileLayout->setSpacing(10);
     profileLayout->addWidget(label(QStringLiteral("02  /  НАЧНИ ИГРАТЬ"), "eyebrow"));
     selectedVersion_ = label(QStringLiteral("—"), "selectedVersion"); selectedVersion_->setTextFormat(Qt::PlainText); profileLayout->addWidget(selectedVersion_);
@@ -169,7 +173,7 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
     profileLayout->addWidget(advancedToggle);
     auto *advanced = new QWidget; advanced->setObjectName("managePanel");
     auto *advancedLayout = new QVBoxLayout(advanced); advancedLayout->setContentsMargins(0, 2, 0, 0); advancedLayout->setSpacing(8);
-    advancedLayout->addWidget(label(QStringLiteral("Миры каждой версии хранятся отдельно."), "muted"));
+    advancedLayout->addWidget(label(QStringLiteral("Для проверенных версий миры разделены. Новые версии могут работать иначе."), "muted"));
     backup_ = new QPushButton(QStringLiteral("Резервная копия мира")); backup_->setObjectName("quiet"); advancedLayout->addWidget(backup_);
     chooseData_ = new QPushButton(QStringLiteral("Выбрать каталог данных…")); chooseData_->setObjectName("quiet"); advancedLayout->addWidget(chooseData_);
     openData_ = new QPushButton(QStringLiteral("Открыть данные и миры")); openData_->setObjectName("openData"); advancedLayout->addWidget(openData_);
@@ -181,7 +185,11 @@ Window::Window(QWidget *parent, bool fetchOnStartup, const QString &launcherDir)
         advanced->setVisible(open); advancedToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
         advancedToggle->setAccessibleName(open ? QStringLiteral("Скрыть управление мирами и версиями") : QStringLiteral("Показать управление мирами и версиями"));
     });
-    profileLayout->addStretch(); cards_->addWidget(profile, 2); layout->addLayout(cards_);
+    profileLayout->addStretch(); cards_->addWidget(profile, 2); cards_->addWidget(versionsCard, 3); layout->addLayout(cards_);
+    layout->addWidget(hero);
+    connect(navGame, &QPushButton::clicked, this, [scroll, profile] { scroll->ensureWidgetVisible(profile); });
+    connect(navVersions, &QPushButton::clicked, this, [scroll, versionsCard, this] { scroll->ensureWidgetVisible(versionsCard); search_->setFocus(); });
+    connect(navManage, &QPushButton::clicked, this, [scroll, profile, advancedToggle] { advancedToggle->setChecked(true); scroll->ensureWidgetVisible(profile); });
 
     auto *activity = new QWidget; activity->setObjectName("statusCard"); auto *activityLayout = new QVBoxLayout(activity);
     activityLayout->setContentsMargins(18, 15, 18, 15); activityLayout->setSpacing(9);
@@ -420,15 +428,15 @@ void Window::updateInstallControls() {
     const bool supported = isSupportedGameTag(tag);
     selectedVersion_->setText(tag.isEmpty() ? QStringLiteral("—") : tag);
     selectedStatus_->setText(tag.isEmpty() ? QStringLiteral("Выберите версию в списке") :
-        !supported ? (installed ? QStringLiteral("Установлена · запуск этой версии ещё не проверен") : QStringLiteral("Не установлена · запуск этой версии ещё не проверен")) :
+        !supported ? (installed ? QStringLiteral("Установлена · совместимость не проверена") : QStringLiteral("Не установлена · совместимость не проверена")) :
         legacy ? QStringLiteral("Старая папка · доступна для запуска. Новая установка будет рядом с лаунчером.") :
         installed ? QStringLiteral("Установлена · файлы проверяются перед запуском") : QStringLiteral("Ещё не установлена · выберите «Установить», чтобы начать"));
     install_->setText(installed ? QStringLiteral("Переустановить в versions") : QStringLiteral("Установить версию"));
     install_->setEnabled(platform && configOk_ && !busy && !tag.isEmpty() && online);
-    play_->setEnabled(platform && configOk_ && !busy && installed && supported);
+    play_->setEnabled(platform && configOk_ && !busy && installed);
     play_->setToolTip(!platform ? QStringLiteral("Запуск доступен в Windows x64") :
         tag.isEmpty() ? QStringLiteral("Сначала выберите версию в списке") :
-        !supported ? QStringLiteral("Запуск этой версии ещё не проверен") :
+        !supported ? QStringLiteral("Можно запустить после предупреждения о непроверенной версии") :
         !installed ? QStringLiteral("Сначала установите выбранную версию") :
         busy ? QStringLiteral("Дождитесь завершения текущей операции") : QStringLiteral("Проверить файлы и запустить игру"));
     install_->setToolTip(!platform ? QStringLiteral("Установка доступна в Windows x64") :
@@ -477,9 +485,6 @@ void Window::playSelected() {
     auto *item = table_->item(table_->currentRow(), 1);
     if (!item || downloader_.busy() || extracting_ || verifying_ || game_.busy()) return;
     const QString tag = item->text();
-    if (!isSupportedGameTag(tag)) {
-        QMessageBox::warning(this, QStringLiteral("Запуск"), QStringLiteral("Аргументы мира подтверждены по исходникам для 0.0.2, 0.0.3, 0.0.3a, 0.0.4 и 0.0.4a. Запуск других версий пока не поддерживается.")); return;
-    }
     const auto id = QString::fromLatin1(QCryptographicHash::hash(tag.toUtf8(), QCryptographicHash::Sha256).toHex());
     const auto world = QDir(dataRoot_).absoluteFilePath("worlds/" + id + "/default");
     const auto settings = QDir(dataRoot_).absoluteFilePath("profiles/" + id + "/settings.cfg");
@@ -488,8 +493,11 @@ void Window::playSelected() {
     for (const auto &path : {world, settings}) for (const auto c : path) if (c.unicode() > 127) {
         QMessageBox::warning(this, QStringLiteral("Путь мира"), QStringLiteral("Эта сборка игры не проверена с Unicode-путями в Windows. Запуск отменён, чтобы не открыть другой мир. Выберите каталог данных с ASCII-путём.")); return;
     }
-    if (QMessageBox::warning(this, QStringLiteral("Мир и резервная копия"),
-        QStringLiteral("Используется отдельный мир версии %1:\n%2\n\nСовместимость миров между версиями не гарантируется. Делайте резервную копию при закрытой игре. Продолжить?").arg(tag, world),
+    const bool checked = isSupportedGameTag(tag);
+    const QString warning = checked
+        ? QStringLiteral("Лаунчер передаст отдельный путь мира для версии %1:\n%2\n\nСовместимость миров между версиями не гарантируется. Делайте резервную копию при закрытой игре. Продолжить?").arg(tag, world)
+        : QStringLiteral("Версия %1 ещё не проверена. Лаунчер передаст отдельный путь мира:\n%2\n\nИгра может не поддерживать этот путь и использовать другие данные. Изоляция и совместимость не гарантированы! Создайте резервные копии важных миров и проверьте версию самостоятельно. Запустить на свой риск?").arg(tag, world);
+    if (QMessageBox::warning(this, QStringLiteral("Мир и резервная копия"), warning,
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     verifying_ = true; installProgress_->setRange(0, 0); status_->setText(QStringLiteral("Проверка всех файлов версии…")); updateInstallControls();
     using Result = QPair<std::shared_ptr<VerifiedInstall>, QString>;

@@ -3,13 +3,17 @@
 #include <QPair>
 inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
     QString style = QString::fromUtf8(R"QSS(
-        QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #0a1218; color: #edf6f3; }
+        QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #091619; color: #edf6f3; }
         QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #e2eeeb; }
         QScrollArea { border: none; }
-        QWidget#sidebar { background: #0d171c; border-right: 1px solid #263b3e; }
-        QWidget#card { background: #101e24; border: 1px solid #294047; border-radius: 18px; }
-        QWidget#whatsNewCard { background: #101e24; border: 1px solid #4c7770; border-radius: 12px; }
-        QWidget#statusCard { background: #101d22; border: 1px solid #294047; border-radius: 14px; }
+        QWidget#sidebar { background: #0b1b1c; border-right: 1px solid #263b3e; }
+        QWidget#playCard { background: #122a2b; border: 1px solid #34554b; border-radius: 18px; }
+        QPushButton#navGame, QPushButton#navVersions, QPushButton#navManage { text-align: left; background: transparent; border: 1px solid transparent; padding: 11px; color: #c6dbd2; }
+        QPushButton#navGame { background: #1b3834; border: 1px solid #365a4c; color: #9df0cc; }
+        QPushButton#navGame:hover, QPushButton#navVersions:hover, QPushButton#navManage:hover { background: #203c38; }
+        QWidget#card { background: #102322; border: 1px solid #294047; border-radius: 18px; }
+        QWidget#whatsNewCard { background: #102322; border: 1px solid #4c7770; border-radius: 12px; }
+        QWidget#statusCard { background: #102220; border: 1px solid #294047; border-radius: 14px; }
         QWidget#navActive { background: #192f30; border: 1px solid #294940; border-radius: 10px; }
         QLabel { background: transparent; border: 0; }
         QLabel#brand { color: #f0faf6; font-size: 18pt; font-weight: 800; }
@@ -20,7 +24,7 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QLabel#selectedStatus { color: #a4bdb5; font-size: 9pt; }
         QLabel#updateStatus { color: #9ebbb2; font-size: 9pt; }
         QLabel#dim { color: #8ba69f; font-size: 8pt; }
-        QLabel#title { color: #f0faf6; font-size: 23pt; font-weight: 750; }
+        QLabel#title { color: #f0faf6; font-size: 21pt; font-weight: 750; }
         QLabel#sectionTitle { color: #eef8f4; font-size: 15pt; font-weight: 700; }
         QLabel#cardTitle { color: #edf8f3; font-size: 12pt; font-weight: 700; }
         QLabel#selectedVersion { color: #f2fbf7; font-size: 21pt; font-weight: 750; }
@@ -57,21 +61,21 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
         QProgressBar { color: #afc8bd; background: #1b302d; border: 0; border-radius: 4px; height: 8px; text-align: center; }
         QProgressBar::chunk { background: #7ee8bc; border-radius: 4px; }
-        QMessageBox { background: #101e24; }
+        QMessageBox { background: #102322; }
     )QSS");
     // Keep accessible foregrounds while shifting surfaces and accents to match each scene.
     if (theme == QStringLiteral("dusk")) {
         const QPair<const char *, const char *> colors[] = {
-            {"#0a1218", "#1c161c"}, {"#0d171c", "#21191e"}, {"#101e24", "#2c2024"},
-            {"#101d22", "#2a1f23"}, {"#73dcb7", "#edb182"}, {"#81eac0", "#e7b082"},
+            {"#091619", "#1c161c"}, {"#0b1b1c", "#21191e"}, {"#102322", "#2c2024"},
+            {"#102220", "#2a1f23"}, {"#73dcb7", "#edb182"}, {"#81eac0", "#e7b082"},
             {"#93f3cd", "#f1c39d"}, {"#a4f6d3", "#f5cda9"}, {"#7ee8bc", "#e7ad7e"},
             {"#94f2cd", "#ffd0a4"}, {"#91e9c7", "#f0bd94"}, {"#9ce5c9", "#f0bd94"}
         };
         for (const auto &c : colors) style.replace(QLatin1String(c.first), QLatin1String(c.second));
     } else if (theme == QStringLiteral("night") || theme == QStringLiteral("winter") || theme == QStringLiteral("cave")) {
         const QPair<const char *, const char *> colors[] = {
-            {"#0a1218", "#0b1222"}, {"#0d171c", "#10192b"}, {"#101e24", "#15223a"},
-            {"#101d22", "#142039"}, {"#73dcb7", "#91baf2"}, {"#81eac0", "#a2c6f7"},
+            {"#091619", "#0b1222"}, {"#0b1b1c", "#10192b"}, {"#102322", "#15223a"},
+            {"#102220", "#142039"}, {"#73dcb7", "#91baf2"}, {"#81eac0", "#a2c6f7"},
             {"#93f3cd", "#bdd7ff"}, {"#a4f6d3", "#cbe1ff"}, {"#7ee8bc", "#9ec2f2"},
             {"#94f2cd", "#c5ddff"}, {"#91e9c7", "#bdd8ff"}, {"#9ce5c9", "#c4dcff"}
         };

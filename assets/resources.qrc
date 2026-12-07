@@ -5,6 +5,9 @@
     <file alias="landscape-night.jpg">landscape-night-v2.jpg</file>
     <file alias="landscape-winter.jpg">landscape-winter-v2.jpg</file>
     <file alias="landscape-cave.jpg">landscape-cave-v2.jpg</file>
+    <file alias="landscape-v06-coast.jpg">landscape-v06-coast.jpg</file>
+    <file alias="landscape-v06-forest.jpg">landscape-v06-forest.jpg</file>
+    <file alias="landscape-v06-desert.jpg">landscape-v06-desert.jpg</file>
     <file alias="launcher-icon.png">launcher-icon.png</file>
   </qresource>
 </RCC>

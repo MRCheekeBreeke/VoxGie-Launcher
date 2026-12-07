@@ -20,7 +20,7 @@ bool invalidLink(const QString &path) {
     return QFileInfo(path).isSymLink();
 #endif
 }
-bool validTheme(const QString &theme) { return theme == "meadow" || theme == "dusk" || theme == "night" || theme == "winter" || theme == "cave"; }
+bool validTheme(const QString &theme) { return theme == "meadow" || theme == "dusk" || theme == "night" || theme == "winter" || theme == "cave" || theme == "coast" || theme == "forest" || theme == "desert"; }
 bool validNotes(const QString &version) {
     static const QRegularExpression re(QStringLiteral("^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"));
     return version.isEmpty() || re.match(version).hasMatch();
