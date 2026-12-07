@@ -46,7 +46,11 @@ int main(int argc, char **argv) {
             while (!output.contains("LOCAL SERVER PORT ") && timer.elapsed() < 60000 && game.state() != QProcess::NotRunning) {
                 game.waitForReadyRead(200); output += game.readAllStandardOutput();
             }
-            if (!output.contains("LOCAL SERVER PORT ")) { game.kill(); game.waitForFinished(); err << "World server did not start\n"; return 11; }
+            if (!output.contains("LOCAL SERVER PORT ")) {
+                const auto state = game.state();
+                if (state != QProcess::NotRunning) { game.kill(); game.waitForFinished(); }
+                err << "World server did not start: stdout=" << output << " stderr=" << game.readAllStandardError() << " exit=" << game.exitCode() << '\n'; return 11;
+            }
             QString created;
             if (backupWorld(world, temp.filePath("data/backups"), &created, &error)) {
                 game.kill(); game.waitForFinished(); err << "Backup unexpectedly succeeded while game was using world\n"; return 12;
