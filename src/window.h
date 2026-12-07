@@ -14,15 +14,12 @@ class QPushButton;
 class QTableWidget;
 class QProgressBar;
 class QCloseEvent;
-class QResizeEvent;
-class QBoxLayout;
 class Window : public QMainWindow {
     Q_OBJECT
 public:
     explicit Window(QWidget *parent = nullptr, bool fetchOnStartup = true, const QString &launcherDir = {});
 protected:
     void closeEvent(QCloseEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
 private:
     void populate();
     void updateInstallControls();
@@ -42,6 +39,7 @@ private:
     DataConfig config_;
     QVector<Release> releases_;
     QComboBox *filter_;
+    QComboBox *versionChoice_;
     QLineEdit *search_;
     QTableWidget *table_;
     QLabel *status_;
@@ -49,13 +47,12 @@ private:
     QLabel *selectedStatus_;
     QLabel *networkBadge_;
     QLabel *listCount_;
-    QWidget *sidebar_ = nullptr;
-    QBoxLayout *cards_ = nullptr;
     QLabel *updateStatus_;
     QPushButton *checkUpdate_;
     QPushButton *refresh_;
     QPushButton *cancel_;
     QPushButton *install_;
+    QPushButton *reinstall_;
     QPushButton *play_;
     QPushButton *chooseData_;
     QPushButton *remove_;

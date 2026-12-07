@@ -12,6 +12,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QImage>
+#include <QDialog>
+#include <QTabWidget>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -70,15 +72,16 @@ private slots:
         auto *show = window.findChild<QPushButton *>("showNotes"); QVERIFY(show); show->click(); QVERIFY(!notes->isHidden()); dismiss->click();
         { Window restored(nullptr, false, temp.filePath("launcher")); QVERIFY(restored.findChild<QWidget *>("whatsNewCard")->isHidden()); }
         UrlReceiver receiver; QDesktopServices::setUrlHandler("file", &receiver, "open");
-        auto *manage = window.findChild<QToolButton *>("manageToggle"); QVERIFY(manage);
-        auto *panel = window.findChild<QWidget *>("managePanel"); QVERIFY(panel); QVERIFY(panel->isHidden());
-        manage->click(); QVERIFY(!panel->isHidden());
+        auto *settings = window.findChild<QPushButton *>("settingsButton"); QVERIFY(settings);
+        auto *dialog = window.findChild<QDialog *>("settingsDialog"); QVERIFY(dialog); QVERIFY(dialog->isHidden());
+        auto *tabs = dialog->findChild<QTabWidget *>("settingsTabs"); QVERIFY(tabs); QCOMPARE(tabs->count(), 3);
+        window.show(); settings->click(); QVERIFY(dialog->isVisible());
         auto *openVersions = window.findChild<QPushButton *>("openVersions"); QVERIFY(openVersions); openVersions->click();
         QCOMPARE(QDir::cleanPath(receiver.last.toLocalFile()), QDir::cleanPath(temp.filePath("launcher/versions")));
         receiver.last = QUrl(); auto *openData = window.findChild<QPushButton *>("openData"); QVERIFY(openData); openData->click();
         QCOMPARE(QDir::cleanPath(receiver.last.toLocalFile()), QDir::cleanPath(data));
         QDesktopServices::unsetUrlHandler("file");
-        manage->click(); QVERIFY(panel->isHidden());
+        window.findChild<QPushButton *>("closeSettings")->click(); QVERIFY(dialog->isHidden());
         QVERIFY(window.findChild<QLabel *>("updateStatus"));
         auto *table = window.findChild<QTableWidget *>("releaseTable"); QVERIFY(table);
         auto *filter = window.findChild<QComboBox *>("releaseFilter"); QVERIFY(filter);
@@ -100,7 +103,8 @@ private slots:
         themes->setCurrentIndex(6); QCOMPARE(hero->theme(), QString("forest"));
         themes->setCurrentIndex(7); QCOMPARE(hero->theme(), QString("desert"));
         { Window restored(nullptr, false, temp.filePath("launcher")); QCOMPARE(restored.findChild<QComboBox *>("themeChoice")->currentData().toString(), QString("desert")); }
-        QVERIFY(window.findChild<QPushButton *>("navVersions"));
+        auto *choice = window.findChild<QComboBox *>("versionChoice"); QVERIFY(choice);
+        QCOMPARE(choice->count(), 3); QVERIFY(window.findChild<QWidget *>("launchCard"));
         auto tags = [table] { QStringList out; for (int row = 0; row < table->rowCount(); ++row) out << table->item(row, 1)->text(); return out; };
         QCOMPARE(table->rowCount(), 3); QVERIFY(!tags().contains("0.0.1"));
         QVERIFY(tags().contains("0.0.2")); QVERIFY(tags().contains("0.0.3a")); QVERIFY(tags().contains("0.0.7"));
@@ -110,12 +114,19 @@ private slots:
         auto *search = window.findChild<QLineEdit *>("releaseSearch"); QVERIFY(search);
         search->setText("0.0.3A"); QCOMPARE(tags(), QStringList{"0.0.3a"});
         search->setText("does not exist"); QCOMPARE(table->rowCount(), 0); QCOMPARE(selected->text(), QString::fromUtf8("—"));
-        search->clear(); QCOMPARE(table->rowCount(), 2);
+        // The main picker retains every version even when the catalog is filtered.
+        QCOMPARE(choice->count(), 3);
+        choice->setCurrentIndex(choice->findData("0.0.7")); QCOMPARE(selected->text(), QString("0.0.7"));
+        QCOMPARE(filter->currentIndex(), 0); QVERIFY(search->text().isEmpty());
+        filter->setCurrentIndex(3); QCOMPARE(table->rowCount(), 2);
         filter->setCurrentIndex(0); search->setText("0.0.7"); QCOMPARE(tags(), QStringList{"0.0.7"});
         QVERIFY(window.findChild<QLabel *>("selectedStatus")->text().contains(QStringLiteral("не проверена")));
         search->clear(); window.show(); window.resize(700, 650); QCoreApplication::processEvents();
-        QVERIFY(window.findChild<QWidget *>("sidebar")->isHidden());
-        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(!window.findChild<QWidget *>("sidebar")->isHidden());
+        QVERIFY(choice->isVisible()); QVERIFY(window.findChild<QPushButton *>("primary") && (window.findChildren<QPushButton *>("primary").at(0)->isVisible() || window.findChildren<QPushButton *>("primary").at(1)->isVisible()));
+        const auto *card = window.findChild<QWidget *>("launchCard");
+        QVERIFY(card->geometry().bottom() <= window.centralWidget()->height());
+        window.resize(1280, 850); QCoreApplication::processEvents(); QVERIFY(choice->isVisible());
+        if (qEnvironmentVariableIsSet("VOXGIE_TEST_SCREENSHOT")) window.grab().save(qEnvironmentVariable("VOXGIE_TEST_SCREENSHOT"));
         window.close();
         QVERIFY(QFileInfo::exists(portable.versionPath("0.0.1"))); QVERIFY(QFileInfo::exists(legacy.versionPath("0.0.1")));
         QDir(data).removeRecursively();

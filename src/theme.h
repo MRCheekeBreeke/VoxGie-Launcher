@@ -6,6 +6,14 @@ inline QString launcherTheme(const QString &theme = QStringLiteral("meadow")) {
         QMainWindow, QWidget#central, QScrollArea, QWidget#mainContent { background: #091619; color: #edf6f3; }
         QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #e2eeeb; }
         QScrollArea { border: none; }
+        QDialog#settingsDialog { background: #101e23; }
+        QFrame#launchCard { background: rgba(11, 29, 31, 225); border: 1px solid rgba(200, 240, 226, 90); border-radius: 15px; }
+        QLabel#fieldLabel { color: #bfd5cd; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
+        QLabel#statusText { color: #c5d8d1; font-size: 9pt; }
+        QTabWidget::pane { border: 1px solid #304744; border-radius: 8px; background: #122428; }
+        QTabBar::tab { background: #1a3031; color: #c1d8cf; padding: 9px 15px; border: 1px solid #304744; }
+        QTabBar::tab:selected { background: #305448; color: #ffffff; }
+
         QWidget#sidebar { background: #0b1b1c; border-right: 1px solid #263b3e; }
         QWidget#playCard { background: #122a2b; border: 1px solid #34554b; border-radius: 18px; }
         QPushButton#navGame, QPushButton#navVersions, QPushButton#navManage { text-align: left; background: transparent; border: 1px solid transparent; padding: 11px; color: #c6dbd2; }
